@@ -327,8 +327,18 @@ class EvalPopup:
         col = GOLD if v["source"] == "live" else (CYAN if "Div" in main else FG)
         if main == "—":
             col = MUTED
+        if v.get("cx"):
+            self._lbl(left, "Giá mỗi cái (Currency Exchange)", fg=MUTED, bg=BG2, size=8, anchor="w").pack(anchor="w")
+            col = GOLD if main != "—" else MUTED
         self._lbl(left, main, fg=col, bg=BG2, size=26, bold=True, anchor="w").pack(anchor="w")
-        if v["sub"]:
+        if v.get("cx"):
+            if v.get("conv"):
+                self._lbl(left, v["conv"], fg=MUTED, bg=BG2, size=11, anchor="w").pack(anchor="w")
+            elif v["sub"]:
+                self._lbl(left, "≈ " + v["sub"], fg=MUTED, bg=BG2, size=11, anchor="w").pack(anchor="w")
+            for ln in v.get("lines") or []:
+                self._lbl(left, ln, fg=CYAN, bg=BG2, size=10, anchor="w").pack(anchor="w")
+        elif v["sub"]:
             self._lbl(left, "≈ " + v["sub"], fg=MUTED, bg=BG2, size=11, anchor="w").pack(anchor="w")
         if v.get("stack"):
             s = v["stack"]
@@ -337,7 +347,9 @@ class EvalPopup:
         right = tk.Frame(row, bg=BG2)
         right.pack(side="right", fill="y", anchor="n")
         self.src_pill = None
-        if v["pending"]:
+        if v.get("cx"):
+            self.src_pill = self._pill(right, v.get("badge") or "Currency Exchange", "amber" if v["main"] == "—" else "green")
+        elif v["pending"]:
             self.src_pill = self._pill(right, "Đang soi live", "mute")
         elif v["error"]:
             self.src_pill = self._pill(right, "Live lỗi", "red")
@@ -346,7 +358,10 @@ class EvalPopup:
                          }.get(v["source"], ("Chưa có giá", "mute"))
             self.src_pill = self._pill(right, txt, kind)
         self.src_pill.pack(anchor="e")
-        if v["listings_total"] is not None:
+        if v.get("cx"):
+            if v.get("info"):
+                self._lbl(right, v["info"], fg=MUTED, bg=BG2, size=8, justify="right", wraplength=230).pack(anchor="e", pady=(5, 0))
+        elif v["listings_total"] is not None:
             self._lbl(right, "%s đang bán" % "{:,}".format(v["listings_total"]), fg=FG, bg=BG2, size=11, bold=True).pack(anchor="e", pady=(5, 0))
         if v["range"]:
             self._lbl(right, v["range"], fg=MUTED, bg=BG2, size=9).pack(anchor="e")
@@ -363,6 +378,9 @@ class EvalPopup:
         v = pc.view()
         self._clear(self.table)
         rows = v["rows"]
+        if v.get("cx") and not rows:
+            self.table.config(highlightthickness=0)
+            return
         if not rows:
             self.table.config(highlightthickness=0)
             if v["pending"] or v["error"] or v["listings_total"] == 0:
@@ -404,7 +422,7 @@ class EvalPopup:
     def _render_chips(self):
         pc = self.pc
         self._clear(self.chips)
-        if pc.mode in ("currency",):
+        if pc.mode in ("currency",) or getattr(pc, "cx_active", False):
             return
         o = pc.opts
         self._chip("Corrupted: %s" % {"no": "Không", "yes": "Có", "any": "Bất kỳ"}[o["corrupted"]], o["corrupted"] != "any",
@@ -429,6 +447,10 @@ class EvalPopup:
         pc = self.pc
         self._clear(self.actions)
         busy = pc.busy
+        if getattr(pc, "cx_active", False):
+            self._btn(self.actions, "🔎 Search Trade", self._cx_trade).pack(side="left", padx=(0, 6))
+            self._btn(self.actions, "Mở Trade ↗", self._open_trade).pack(side="left")
+            return
         if pc.mods or pc.mode != "currency":
             n = pc.checked_count()
             label = "⟳ Đang tìm…" if busy else ("🔎 Tìm theo mod (%d)%s" % (n, " •" if pc.changed else "") if pc.mods else "🔎 Tìm lại")
@@ -436,6 +458,14 @@ class EvalPopup:
             b.pack(side="left", padx=(0, 6))
         self._btn(self.actions, "Làm mới", lambda: self._search(True)).pack(side="left", padx=(0, 6))
         self._btn(self.actions, "Mở Trade ↗", self._open_trade).pack(side="left")
+
+    def _cx_trade(self):
+        pc = self.pc
+        if not pc:
+            return
+        pc.request_trade()
+        self._render_all()
+        self._fit()
 
     def _search(self, force):
         pc = self.pc

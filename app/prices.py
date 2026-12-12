@@ -104,6 +104,7 @@ class PriceBook:
         self.trade2_types = set()
         self.repoe_fresh = False  # True once RePoE base names were (re)downloaded successfully this run / cache is recent
         self.busy = False
+        self.cx = None            # v1.3.5: cxindex.CurrencyExchangeIndex (GGG Currency Exchange), attached by main
         self.detected_league = None   # newest temp league seen on GGG trade2 (set by datasync.check_league)
         try:
             with open(CACHE_PATH, encoding="utf-8") as f:
@@ -1012,6 +1013,22 @@ class PriceBook:
         with self.lock:
             return self.data["items"].get(name)
 
+    def cx_lookup(self, *names):
+        """v1.3.5: Currency Exchange record for an item name (GGG CX index, poe.ninja/poe2scout fallback), or None."""
+        if self.cx is not None:
+            try:
+                return self.cx.lookup(*names)
+            except Exception as e:
+                log.warning("cx lookup: %s", e)
+        for n in names:
+            p = self.lookup_item(n) if n else None
+            if p and p.get("ex"):
+                return {"name": n, "listed": True, "ex": float(p["ex"]), "src": p.get("src") or "poe.ninja", "hour": None,
+                        "index_updated": self.data.get("updated"), "vol": p.get("units", 0) or 0, "conf": "ok",
+                        "stale": False, "fallback": True, "divine_ex": self.data.get("divine_ex"),
+                        "chaos_ex": self.data.get("chaos_ex"), "league": self.data.get("league")}
+        return None
+
     def summary(self):
         with self.lock:
             d = self.data
@@ -1023,7 +1040,8 @@ class PriceBook:
                                                 if (v.get("cur") or {}).get("qty", 0) >= MIN_QTY_OK),
                     "unique_ref_league": next((v["ref"]["league"] for r in (d.get("uniq2") or {}).values()
                                                for v in r["v"].values() if v.get("ref")), None),
-                    "live_cached": len(self.live), "trade_blocked_s": int(self.live_blocked_for())}
+                    "live_cached": len(self.live), "trade_blocked_s": int(self.live_blocked_for()),
+                    "cx": self.cx.summary() if self.cx is not None else None}
 
     def search(self, q="", group="", limit=300):
         q = (q or "").lower()

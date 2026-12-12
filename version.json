@@ -1,6 +1,6 @@
 {
-  "version": "1.3.4",
-  "released_at": "2026-12-12",
+  "version": "1.3.5",
+  "released_at": "2026-12-13",
   "min_python": "3.10",
-  "notes": "Thêm phím F5 về Hideout: trong PoE 2 bấm F5 app gửi Enter, /hideout, Enter vào chat (gõ bằng Unicode, không đụng clipboard, không bị Unikey/EVKey ảnh hưởng). F5 chỉ được bắt khi cửa sổ PoE 2 đang focus."
+  "notes": "Ctrl+D: item có trên Currency Exchange (currency, fragment, rune, essence, omen, soul core, catalyst, uncut/lineage gem, idol...) hiện giá Currency Exchange từ dữ liệu chính thức GGG (giá mỗi cái theo Ex/Chaos/Div, tổng cả stack, nguồn + giờ dữ liệu), không tự search trade; có nút 'Search Trade' nếu muốn tìm trade thủ công. Đồ Rare/Unique/Waystone vẫn soi trade như cũ."
 }

@@ -39,6 +39,9 @@ EXTRA_WEIGHTS = {"flat_phys": 2.0, "flat_ele": 2.0, "lightning_dmg": 1.2, "cold_
                  "attack_dmg": 1.0, "melee_dmg": 1.0, "proj_dmg": 1.0, "armour_pct": 1.0, "evasion_pct": 1.0,
                  "life_leech": 1.0, "str": 0.8, "dex": 0.8, "int": 0.8, "mana": 0.6, "life_regen": 0.8, "block": 0.8}
 CLASS_DISPLAY = {"Quarterstaves": "Quarterstaff"}
+# v1.3.5: item classes that can never be Currency Exchange goods (equipment, jewels, waystones, tablets, charms...)
+NON_CX_CLASSES = set(CATEGORY) | {"Tablet", "Tablets", "Precursor Tablets", "Relics", "Sanctum Relics", "Jewels", "Charms"}
+NON_CX_RARITIES = {"Rare", "Unique", "Magic", "Normal"}
 
 
 def cur_label(c):
@@ -89,6 +92,9 @@ class PriceCheck:
             except Exception as e:
                 log.warning("price-check mods: %s", e)
         self.bulk = self._bulk()
+        # v1.3.5: Currency Exchange items show the Currency Exchange price; no automatic trade2 search
+        self.cx = self._cx_match()
+        self.trade_requested = False
 
     # ------------------------------------------------------------------ analysis
     def _detect_mode(self):
@@ -220,6 +226,38 @@ class PriceCheck:
         self.rolls_applied = found
         return any(m.get("roll", {}) and m["roll"].get("near") and m["stat_id"] for m in self.mods)
 
+    def _cx_names(self):
+        it = self.item
+        names = [it["name"]]
+        if it["base"] and it["base"] != it["name"]:
+            names.append(it["base"])
+        if it["name"].startswith("Uncut ") and "Gem" in it["name"] and "(Level" not in it["name"]:
+            lvl = _num_int((it.get("props") or {}).get("Level"))
+            if lvl:
+                names.insert(0, "%s (Level %d)" % (it["name"], int(lvl)))
+        return names
+
+    def _cx_match(self):
+        """Currency Exchange record if this item is traded on the in-game Currency Exchange, else None.
+        Equipment / jewels / waystones (Rare, Unique, Magic, Normal gear) never match."""
+        it = self.item
+        if it["rarity"] in ("Rare", "Unique") or self.cls in NON_CX_CLASSES or self.mode in ("rare", "unique", "waystone"):
+            return None
+        exchange_like = (it["rarity"] in ("Currency", "Gem") or self.cls in CURRENCY_CLASSES or self.cls.endswith("Currency")
+                         or "Gem" in self.cls)
+        if not exchange_like:
+            return None
+        try:
+            rec = self.prices.cx_lookup(*self._cx_names())
+        except Exception as e:
+            log.warning("cx match: %s", e)
+            return None
+        return rec or None
+
+    @property
+    def cx_active(self):
+        return bool(self.cx) and not self.trade_requested
+
     def _bulk(self):
         it, pr = self.item, self.prices
         try:
@@ -322,6 +360,8 @@ class PriceCheck:
         return want, ("divine" if want == "exalted" else "exalted")
 
     def start_live(self, force=False):
+        if self.cx_active:
+            return False          # v1.3.5: Currency Exchange price is used instead of a trade2 search
         with self.lock:
             if self.busy:
                 return False
@@ -338,7 +378,14 @@ class PriceCheck:
             except Exception:
                 pass
 
+    def request_trade(self, force=False):
+        """Popup button 'Search Trade': run the normal live trade2 search for a Currency Exchange item."""
+        self.trade_requested = True
+        return self.start_live(force=force)
+
     def run_live_sync(self, force=False):
+        if self.cx_active:
+            return
         with self.lock:
             self.busy = True
             self.changed = False
@@ -388,6 +435,86 @@ class PriceCheck:
 
     # ------------------------------------------------------------------ view model for the popup / API
     def view(self):
+        if self.cx_active:
+            return self._cx_view()
+        v = self._view()
+        if self.cx and self.trade_requested:
+            v["cx_ref"] = self._cx_view()
+        return v
+
+    def _cx_view(self):
+        """v1.3.5 view for Currency Exchange items: unit price in Ex / Chaos / Div, stack total, source + freshness."""
+        pr, it, cx = self.prices, self.item, self.cx
+        ex = cx.get("ex")
+        div = cx.get("divine_ex") or pr.data.get("divine_ex")
+        chaos = cx.get("chaos_ex") or pr.data.get("chaos_ex")
+        v = {"cx": True, "est_ex": ex, "low_ex": None, "high_ex": None, "listings_total": None, "source": "cx",
+             "pending": False, "error": None, "note": "", "stack": None, "live_low": None, "rows": [], "range": "",
+             "status": "cx", "lines": []}
+        def fmt_pair(x):
+            """(main, sub) using the Currency Exchange Divine rate (falls back to the price cache rate)."""
+            if not x:
+                return "—", ""
+            if div and x >= div * 0.95 and it["name"] != "Divine Orb":
+                q = x / div
+                return "%s Div" % ("%.2f" % q if q < 10 else _n(q)), "%s Ex" % _n(x)
+            return "%s Ex" % _n(x), ("%.2f Div" % (x / div)) if div and x >= div * 0.02 and it["name"] != "Divine Orb" else ""
+        if ex:
+            v["main"], v["sub"] = fmt_pair(ex)
+            parts = []
+            if chaos and it["name"] != "Chaos Orb":
+                parts.append("%s Chaos" % _n(ex / chaos))
+            if div and ex < div * 0.95:
+                parts.append("%s Div" % (("%.3f" % (ex / div)) if ex / div < 0.1 else ("%.2f" % (ex / div))))
+            v["conv"] = "≈ " + " · ".join(parts) if parts else ""
+            # low value currency: also show how many units one Exalted / Divine buys
+            if ex < 1:
+                v["lines"].append("1 Ex = %s %s" % (_n(1.0 / ex), it["name"]))
+            if div and ex < div * 0.05 and it["name"] != "Divine Orb":
+                v["lines"].append("1 Div = %s %s" % (_n(div / ex), it["name"]))
+            if it["name"] == "Divine Orb" and ex:
+                v["lines"].append("1 Div = %s Ex" % _n(ex))
+            n = it.get("stack")
+            if n and n > 1:
+                tot = ex * n
+                m, s_ = fmt_pair(tot)
+                v["stack"] = {"n": n, "total_ex": tot, "main": m, "sub": s_}
+        else:
+            v["main"], v["sub"], v["conv"] = "—", "", ""
+            v["note"] = "Item có trên Currency Exchange nhưng chưa có giao dịch gần đây"
+        src = cx.get("src") or "GGG Currency Exchange"
+        src_short = "GGG" if src.startswith("GGG") else src
+        fresh = ""
+        h = cx.get("hour")
+        if h:
+            fresh = "giờ %s" % time.strftime("%H:%M", time.localtime(h))
+            age_h = (time.time() - (h + 3600)) / 3600.0
+            if age_h >= 1:
+                fresh += " (%s trước)" % (("%dh" % int(age_h)) if age_h < 48 else ("%dd" % int(age_h // 24)))
+        elif cx.get("index_updated"):
+            fresh = "cập nhật %s" % time.strftime("%H:%M", time.localtime(cx["index_updated"]))
+        v["badge"] = "Currency Exchange • %s" % src_short
+        v["fresh"] = fresh
+        info = []
+        if fresh:
+            info.append(fresh)
+        if cx.get("vol"):
+            info.append("KL %s" % _n(float(cx["vol"])))
+        if cx.get("change_24h") is not None:
+            info.append("24h %+.1f%%" % cx["change_24h"])
+        if cx.get("league"):
+            info.append(cx["league"])
+        v["info"] = " · ".join(info)
+        if cx.get("stale"):
+            v["note"] = "Giao dịch gần nhất đã cũ (>24h) — giá chỉ tham khảo"
+        elif ex and cx.get("conf") == "low":
+            v["note"] = "Ít giao dịch — giá có thể lệch"
+        if cx.get("fallback"):
+            v["note"] = (v["note"] + " · " if v["note"] else "") + "Dữ liệu GGG Currency Exchange chưa có — dùng giá %s" % src
+        v["cx_src"] = src
+        return v
+
+    def _view(self):
         pr = self.prices
         with self.lock:
             lv, bulk, busy = self.live, self.bulk, self.busy
@@ -494,7 +621,8 @@ class PriceCheck:
         return out
 
     def snapshot(self):
-        return {"header": self.header(), "strip": self.stats_strip(), "mode": self.mode, "view": self.view(),
+        return {"header": self.header(), "strip": self.stats_strip(), "mode": self.mode, "cx": self.cx,
+                "cx_active": self.cx_active, "view": self.view(),
                 "opts": dict(self.opts), "trade_url": self.trade_url(),
                 "mods": [dict({k: m[k] for k in ("i", "text", "kind", "stat_id", "value", "min", "checked", "weight")}, roll=m.get("roll"))
                          for m in self.mods],
