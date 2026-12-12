@@ -29,6 +29,7 @@ NINJA_UNIQ = {"UniqueWeapons": "weapon", "UniqueArmours": "armour", "UniqueAcces
 REF_PATH = os.path.join(CACHE_DIR, "unique_ref.json")      # previous-league snapshot (prices in Divine)
 STATS_PATH = os.path.join(CACHE_DIR, "trade2_stats.json")       # GGG /api/trade2/data/stats (mod filters), refreshed every 7 days
 STATIC_PATH = os.path.join(CACHE_DIR, "trade2_static.json")     # GGG /api/trade2/data/static (currency exchange ids)
+ROLLS_PATH = os.path.join(CACHE_DIR, "unique_rolls.json")     # unique mod roll ranges (min,max) harvested from trade2 listings
 LIVE_PATH = os.path.join(CACHE_DIR, "unique_live.json")    # live trade2 price-check cache
 TRADE = "https://www.pathofexile.com/api/trade2"
 TRADE_WEB = "https://www.pathofexile.com/trade2/search/poe2/"
@@ -69,6 +70,13 @@ class PriceBook:
         self.live_lock = threading.Lock()
         self.live_q = {}          # price-check popup cache (query key -> result)
         self._stats_lock = threading.Lock()
+        self._rolls_lock = threading.Lock()
+        self._rolls = {}
+        try:
+            with open(ROLLS_PATH, encoding="utf-8") as f:
+                self._rolls = json.load(f)
+        except Exception:
+            pass
         self._trade_lock = threading.Lock()
         self._trade_next = 0.0    # earliest time of next trade2 request (rate limit)
         self._trade_block = 0.0   # 429 back-off deadline
@@ -629,6 +637,10 @@ class PriceBook:
             ids = (s.get("result") or [])[:10]
             if ids:
                 f = self._trade_http("/fetch/%s?query=%s&realm=poe2" % (",".join(ids), s["id"]))
+                for r in (f.get("result") or [])[:3]:
+                    if r and (r.get("item") or {}).get("rarity") == "Unique":
+                        self.harvest_rolls(r["item"])
+                        break
                 rows = [self._mk_listing(r, status) for r in (f.get("result") or []) if r]
                 rows = [x for x in rows if x["price_ex"]]
                 rows.sort(key=lambda x: x["price_ex"])
@@ -649,6 +661,47 @@ class PriceBook:
             if res["n"] >= stop_at:
                 break
         return best
+
+    # ---- unique roll ranges: a normal Ctrl+C has no "(min-max)" text, but every trade2 listing of a unique carries the
+    # (min,max) magnitudes of each mod, so we harvest them from the listings we fetch anyway and cache them on disk.
+    ROLLS_TTL_S = 14 * 86400
+
+    @staticmethod
+    def _plain_desc(desc):
+        return re.sub(r"\[([^\]|]*\|)?([^\]]*)\]", r"\2", desc or "")
+
+    def harvest_rolls(self, it):
+        try:
+            name, base = it.get("name"), it.get("baseType") or it.get("typeLine")
+            if not name or not base or it.get("rarity") != "Unique":
+                return
+            key = "%s|%s" % (name, base)
+            with self._rolls_lock:
+                cur = self._rolls.get(key)
+                if cur and time.time() - cur.get("t", 0) < self.ROLLS_TTL_S:
+                    return
+                mods = {}
+                for grp in ("implicitMods", "explicitMods"):
+                    for m in it.get(grp) or []:
+                        h = (m.get("hash") or "").replace("stat.", "", 1)
+                        mags = []
+                        for mm in (m.get("mods") or [])[:1]:
+                            for g in mm.get("magnitudes") or []:
+                                mags.append([float(g["min"]), float(g["max"])])
+                        if h and mags:
+                            mods[h] = {"r": mags, "t": self.norm_mod(self._plain_desc(m.get("description")))}
+                if mods:
+                    self._rolls[key] = {"t": time.time(), "mods": mods}
+                    tmp = ROLLS_PATH + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump(self._rolls, f, ensure_ascii=False)
+                    os.replace(tmp, ROLLS_PATH)
+        except Exception as e:
+            log.warning("harvest rolls: %s", e)
+
+    def unique_rolls(self, name, base):
+        with self._rolls_lock:
+            return (self._rolls.get("%s|%s" % (name, base)) or {}).get("mods")
 
     def trade_static_ids(self):
         """currency / stackable item name -> trade2 exchange id (cached 7 days in user/cache/trade2_static.json)."""

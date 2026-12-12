@@ -7,7 +7,7 @@ No build scoring here - the popup is a pure price check.
 import copy, json, math, re, threading, time, urllib.parse
 
 from common import log
-from itemparser import parse_item, CURRENCY_CLASSES, _RULES
+from itemparser import parse_item, CURRENCY_CLASSES, _RULES, RANGE_RE, TAG_RE
 from presets import MARKET_WEIGHTS
 from prices import _n, TRADE_WEB
 
@@ -33,6 +33,7 @@ CUR_LABEL = {"exalted": "Ex", "divine": "Div", "chaos": "Chaos", "mirror": "Mirr
              "vaal": "Vaal", "alch": "Alch", "aug": "Aug", "transmute": "Transmute", "chance": "Chance", "gcp": "GCP",
              "wisdom": "Wisdom"}
 MAX_CHECKED = 4
+NEAR_MAX = 0.85        # Unique mod roll ratio (val-min)/(max-min) from which the mod is auto-checked
 # extra market weights (on top of presets.MARKET_WEIGHTS) used only to pick which mods to pre-check on rares
 EXTRA_WEIGHTS = {"flat_phys": 2.0, "flat_ele": 2.0, "lightning_dmg": 1.2, "cold_dmg": 1.2, "fire_dmg": 1.2, "ele_dmg": 1.2,
                  "attack_dmg": 1.0, "melee_dmg": 1.0, "proj_dmg": 1.0, "armour_pct": 1.0, "evasion_pct": 1.0,
@@ -77,9 +78,14 @@ class PriceCheck:
         self.opts = {"corrupted": "yes" if it["corrupted"] else "no", "ilvl_on": False, "base_on": False,
                      "ilvl_min": int(it["ilvl"] or 0)}
         self.mods = []
+        self.rolls_applied = False
+        self.mods_dirty = False
+        self.user_touched = False
         if self.mode in ("unique", "rare", "waystone"):
             try:
                 self._build_mods()
+                if self.mode == "unique":
+                    self._apply_rolls()
             except Exception as e:
                 log.warning("price-check mods: %s", e)
         self.bulk = self._bulk()
@@ -152,6 +158,68 @@ class PriceCheck:
                 r["checked"] = True
         self.mods = rows
 
+    # ------------------------------------------------------------------ unique roll quality
+    def _inline_ranges(self):
+        """Roll ranges present in the clipboard text itself (Ctrl+Alt+C copies): cleaned mod line -> [(min, max), ...]."""
+        out = {}
+        for raw in self.text.replace("\r", "").split("\n"):
+            rs = re.findall(r"(?<=\d)\((-?[\d.]+)-(-?[\d.]+)\)", raw)
+            if not rs:
+                continue
+            clean = TAG_RE.sub("", RANGE_RE.sub("", raw.strip()))
+            try:
+                out[clean] = [(float(a), float(b)) for a, b in rs]
+            except ValueError:
+                pass
+        return out
+
+    def _apply_rolls(self):
+        """For Uniques: find each variable mod's (min,max) roll range - from the text if present (Ctrl+Alt+C), else from the
+        trade2-harvested cache - then auto-check mods rolled in the top 15% and give them a high-roll min filter."""
+        it, pr = self.item, self.prices
+        inline = self._inline_ranges()
+        cached = pr.unique_rolls(it["name"], it["base"]) or {}
+        found = False
+        for m in self.mods:
+            if m["kind"] not in ("implicit", "explicit"):
+                continue
+            rng = inline.get(m["text"])
+            if not rng and cached:
+                ent = cached.get(m["stat_id"] or "")
+                if not ent and m["stat_id"]:
+                    suf = m["stat_id"].split(".", 1)[-1]
+                    ent = next((e for k, e in cached.items() if k.split(".", 1)[-1] == suf), None)
+                if not ent:
+                    nt = pr.norm_mod(m["text"])
+                    ent = next((e for e in cached.values() if e.get("t") == nt), None)
+                rng = [tuple(x) for x in ent["r"]] if ent else None
+            nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", m["text"])]
+            if not rng or len(nums) != len(rng) or m["value"] is None:
+                continue
+            found = True
+            var = [(v, lo, hi) for v, (lo, hi) in zip(nums, rng) if hi > lo]
+            if not var:
+                m["roll"] = None          # fixed mod: nothing to roll
+                continue
+            ratio = max(0.0, min(1.0, sum((v - lo) / (hi - lo) for v, lo, hi in var) / len(var)))
+            lo_a = sum(lo for _, lo, _ in var) / len(var)
+            hi_a = sum(hi for _, _, hi in var) / len(var)
+            val = m["value"]
+            downside = m["negate"] or hi_a <= 0      # "reduced"/negative ranges: info only, never auto-checked
+            m["roll"] = {"pct": int(round(ratio * 100)), "max": ratio >= 0.999, "lo": lo_a, "hi": hi_a,
+                         "near": bool(ratio >= NEAR_MAX and not downside)}
+            ints = all(float(x).is_integer() for x in (lo_a * 2, hi_a * 2)) and float(val).is_integer()
+            if m["roll"]["near"]:
+                floor_v = lo_a + NEAR_MAX * (hi_a - lo_a)
+                mn = max(lo_a, min(val, math.floor(floor_v + 1e-9) if ints else math.floor(floor_v * 10 + 1e-9) / 10.0))
+                m["min"] = int(mn) if ints else mn
+                if m["stat_id"]:
+                    m["checked"] = True
+            elif not downside and val > 0 and m["min"] is not None:
+                m["min"] = max(lo_a if not ints else int(lo_a), m["min"])
+        self.rolls_applied = found
+        return any(m.get("roll", {}) and m["roll"].get("near") and m["stat_id"] for m in self.mods)
+
     def _bulk(self):
         it, pr = self.item, self.prices
         try:
@@ -176,16 +244,19 @@ class PriceCheck:
                 if m["i"] == i and m["stat_id"]:
                     m["checked"] = bool(on)
             self.changed = True
+            self.user_touched = True
 
     def cycle_corrupted(self):
         with self.lock:
             self.opts["corrupted"] = {"no": "yes", "yes": "any", "any": "no"}[self.opts["corrupted"]]
             self.changed = True
+            self.user_touched = True
 
     def toggle_opt(self, key):
         with self.lock:
             self.opts[key] = not self.opts[key]
             self.changed = True
+            self.user_touched = True
 
     def checked_count(self):
         return sum(1 for m in self.mods if m["checked"] and m["stat_id"])
@@ -273,25 +344,42 @@ class PriceCheck:
             self.changed = False
         self._run(force)
 
-    def _run(self, force):
+    def _query(self, force):
         pr = self.prices
         try:
             if self.mode == "currency":
                 want, have = self._exchange_ids()
                 if not want:
-                    res = {"t": time.time(), "unsupported": True, "listings": [], "n": 0, "total": 0}
-                else:
-                    key = "ex|%s|%s|%s" % (pr._trade_league(), want, have)
-                    res = pr.live_search(key, lambda lg: pr.exchange_search(lg, want, have), force)
-            else:
-                body = self.build_body()
-                key = "q|%s|%s" % (pr._trade_league(), json.dumps(body, sort_keys=True))
-                res = pr.live_search(key, lambda lg: pr.trade_search(lg, copy.deepcopy(body)), force)
+                    return {"t": time.time(), "unsupported": True, "listings": [], "n": 0, "total": 0}
+                key = "ex|%s|%s|%s" % (pr._trade_league(), want, have)
+                return pr.live_search(key, lambda lg: pr.exchange_search(lg, want, have), force)
+            body = self.build_body()
+            key = "q|%s|%s" % (pr._trade_league(), json.dumps(body, sort_keys=True))
+            return pr.live_search(key, lambda lg: pr.trade_search(lg, copy.deepcopy(body)), force)
         except Exception as e:
             log.exception("price-check live: %s", e)
-            res = {"t": time.time(), "error": str(e), "listings": [], "n": 0, "total": 0}
+            return {"t": time.time(), "error": str(e), "listings": [], "n": 0, "total": 0}
+
+    def _run(self, force):
+        res = self._query(force)
         with self.lock:
             self.live = res
+        # Unique whose roll ranges were unknown until this search harvested them: tick the near-max mods and re-search
+        if (self.mode == "unique" and not self.rolls_applied and not self.user_touched and not res.get("error")
+                and self.item["ilvl"] is not None):
+            try:
+                if self._apply_rolls() and self.checked_count():
+                    log.info("Price-check %s: roll cao -> tự tích %d mod, tìm lại", self.item["name"], self.checked_count())
+                    with self.lock:
+                        self.mods_dirty = True
+                        self.changed = False
+                    self._notify()
+                    res = self._query(False)
+                    with self.lock:
+                        self.live = res
+            except Exception as e:
+                log.warning("apply rolls: %s", e)
+        with self.lock:
             self.busy = False
         log.info("Price-check %s (%s): %s", self.item["name"], self.mode,
                  ("lỗi: " + res["error"]) if res.get("error") else "%s listing, ước tính %s" % (
@@ -341,6 +429,14 @@ class PriceCheck:
         rows = []
         for x in (lv or {}).get("listings") or []:
             r = dict(x)
+            if lv.get("status") == "exchange" and it["name"] == "Exalted Orb" and x["price_amount"]:
+                r["price_text"] = "%g Ex / Div" % round(1.0 / x["price_amount"], 1)
+                tag = "Online" if x.get("online") and not x.get("afk") else ("AFK" if x.get("afk") else "Offline")
+                r["state"] = "stock %s · %s" % (x.get("stock") if x.get("stock") is not None else "?", tag)
+                r["kind"] = "Whisper"
+                r["ex_text"] = ""
+                rows.append(r)
+                continue
             if lv.get("status") == "exchange":
                 r["price_text"] = "%s %s" % (("%g" % round(x["price_amount"], 2)), cur_label(x["price_currency"]))
                 tag = "Online" if x.get("online") and not x.get("afk") else ("AFK" if x.get("afk") else "Offline")
@@ -400,6 +496,6 @@ class PriceCheck:
     def snapshot(self):
         return {"header": self.header(), "strip": self.stats_strip(), "mode": self.mode, "view": self.view(),
                 "opts": dict(self.opts), "trade_url": self.trade_url(),
-                "mods": [{k: m[k] for k in ("i", "text", "kind", "stat_id", "value", "min", "checked", "weight")}
+                "mods": [dict({k: m[k] for k in ("i", "text", "kind", "stat_id", "value", "min", "checked", "weight")}, roll=m.get("roll"))
                          for m in self.mods],
                 "matched_mods": sum(1 for m in self.mods if m["stat_id"]), "bulk": self.bulk}

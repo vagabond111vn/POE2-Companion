@@ -280,8 +280,10 @@ class EvalPopup:
         # filter chips + mods (static)
         self.chips = tk.Frame(body, bg=BG)
         self.chips.pack(fill="x", pady=(8, 0))
+        self.mods_slot = tk.Frame(body, bg=BG)
+        self.mods_slot.pack(fill="x")
         if pc.mods:
-            self._build_mods(body)
+            self._build_mods(self.mods_slot)
         self.actions = tk.Frame(body, bg=BG)
         self.actions.pack(fill="x", pady=(9, 0))
         self._lbl(body, "Ctrl+C trên item để soi giá  ·  rê chuột ra / Esc / click ngoài để đóng", fg="#5b6573", size=8,
@@ -294,6 +296,9 @@ class EvalPopup:
         """Called on the UI thread whenever the live result changed."""
         if not self.win or (pc is not None and pc is not self.pc) or self.pc is None:
             return
+        if self.pc.mods_dirty:      # Unique roll ranges just arrived: near-max mods were auto-ticked
+            self.pc.mods_dirty = False
+            self._build_mods(self.mods_slot)
         self._render_all()
         self._fit()
         if self.pc.busy and not self.anim_id:
@@ -491,12 +496,14 @@ class EvalPopup:
     # ------------------------------------------------------------------ mod filter list
     def _build_mods(self, body):
         pc = self.pc
+        self._clear(body)
+        self.mod_vars = []
         card = tk.Frame(body, bg=BG2, highlightthickness=1, highlightbackground=BORDER)
         card.pack(fill="x", pady=(8, 0))
         head = tk.Frame(card, bg=BG2)
         head.pack(fill="x", padx=10, pady=(5, 2))
         self._lbl(head, "LỌC THEO MOD", fg="#6e7681", bg=BG2, size=7, bold=True).pack(side="left")
-        self._lbl(head, "tick mod để lọc · min = 80% roll", fg="#5b6573", bg=BG2, size=8).pack(side="right")
+        self._lbl(head, "tick mod để lọc · Unique: roll cao tự tick", fg="#5b6573", bg=BG2, size=8).pack(side="right")
         holder = tk.Frame(card, bg=BG2)
         holder.pack(fill="x", padx=2, pady=(0, 4))
         canvas = tk.Canvas(holder, bg=BG2, highlightthickness=0, bd=0, width=POPUP_W - 10, height=10)
@@ -516,6 +523,11 @@ class EvalPopup:
                                     wraplength=POPUP_W - 90,
                                     command=lambda i=m["i"], v=var: self._mod_toggled(i, v))
                 cb.pack(side="left", padx=(6, 0))
+                rl = m.get("roll")
+                if rl:
+                    txt, col = (("MAX", GOLD) if rl["max"] else
+                                ("%d%%" % rl["pct"], "#7ee787" if rl["near"] else "#6e7681"))
+                    self._lbl(row, txt, fg=col, bg=BG2, size=8, bold=bool(rl["near"])).pack(side="right", padx=(0, 8))
                 if m["min"] is not None:
                     self._lbl(row, "≥ %g" % m["min"], fg=MUTED, bg=BG2, size=8).pack(side="right", padx=8)
             else:

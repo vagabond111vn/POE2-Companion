@@ -1,6 +1,6 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "released_at": "2026-12-12",
   "min_python": "3.10",
-  "notes": "Soi giá bằng Ctrl+C (không cần Ctrl+Alt+C/D), popup kiểu Exiled Exchange 2 thiết kế lại: giá Ex/Div lớn, bảng listing live trade2, lọc theo mod (checkbox), Mở Trade, Làm mới; bỏ phần chấm điểm build khỏi popup."
+  "notes": "Unique: tự tích các mod roll gần max (>=85%) trong popup soi giá, kèm nhãn MAX/% roll; khoảng roll lấy từ listing trade2 (cache user/cache/unique_rolls.json) hoặc từ Ctrl+Alt+C; bảng Exalted Orb hiển thị Ex/Div."
 }

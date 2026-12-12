@@ -22,6 +22,7 @@ Rê chuột vào item → **Ctrl+C**: popup tối giản hiện ngay giá bulk (
 * Bảng listing live (giá · iLvl/trạng thái · đăng cách đây · ⚡ Mua ngay / Whisper), mỗi tài khoản 1 dòng.
 * Rare/Magic/Unique: tick mod để lọc (map sang `/api/trade2/data/stats`, min = 80% roll), Corrupted / iLvl / Base; tự tìm lại sau ~1.5 giây hoặc bấm **Tìm theo mod**.
 * Currency / Runes / Soul Cores...: giá 1 cái + giá cả stack + listing từ trade2 exchange.
+* Unique: mod nào roll >= 85% khoảng (min-max) sẽ tự tick (nhãn **MAX** / %), filter min = ngưỡng 85% khoảng roll. Khoảng roll lấy từ chính listing trade2 (lưu ở `user/cache/unique_rolls.json`) hoặc từ text Ctrl+Alt+C; lần đầu gặp unique mới sẽ tự tìm lại 1 lần sau khi có dữ liệu roll.
 * **Mở Trade ↗** mở đúng trang tìm kiếm trên trade2, **Làm mới** bỏ qua cache.
 * Tự đóng: rê chuột ra >90px khỏi item (trừ khi đang trong popup), click ngoài, Esc hoặc rời cửa sổ PoE 2.
 
