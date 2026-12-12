@@ -1,0 +1,6 @@
+{
+  "version": "1.2.0",
+  "released_at": "2026-12-12",
+  "min_python": "3.10",
+  "notes": "Tự cập nhật code qua GitHub (git / zip, repo private + token), tự dò league, đồng bộ giá/filter/gold fee nền, mẹo tìm boss & layout toàn bộ Act 1-4, chấm đồ theo level cho Cyclone 2H Phys/Lightning, giá Unique live trade2."
+}

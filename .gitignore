@@ -1,0 +1,34 @@
+# ---- user data, secrets, caches, logs (NEVER commit) ----
+user/
+**/user/
+config.json
+state.json
+update_meta.json
+*.token
+.env
+.env.*
+cache/
+logs/
+tmp_update/
+# ---- environments / backups / build junk ----
+venv/
+.venv/
+backup_*/
+backups/
+*.bak
+*.bak_*
+*.upstream
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.tmp
+*.upd_tmp
+_t*.py
+_t*.ps1
+_cfg.py
+*.zip
+*.filter
+.git_*/
+Thumbs.db
+.DS_Store

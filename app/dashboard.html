@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PoE2 Companion</title>
+<style>
+:root{--bg:#0d0f13;--panel:#151821;--panel2:#1b1f2a;--line:#2a2f3c;--fg:#e6e6e6;--mut:#8b949e;--gold:#e3b341;--green:#3fb950;--red:#f85149;--blue:#58a6ff;--purple:#a371f7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:12px 24px;border-bottom:1px solid var(--line);background:#0a0c10;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;color:var(--gold);letter-spacing:.3px}header .pill{font-size:12px}
+nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}nav button{background:none;border:1px solid transparent;color:var(--mut);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on{color:var(--fg);background:var(--panel2);border-color:var(--line)}
+main{padding:20px 24px;max-width:1500px;margin:0 auto}section{display:none}section.on{display:block}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}.card h3{margin:0 0 10px;font-size:14px;color:var(--gold);text-transform:uppercase;letter-spacing:.6px}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:4px 12px}.kv div:nth-child(odd){color:var(--mut)}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--panel2);border:1px solid var(--line)}
+.ok{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--gold)}.mut{color:var(--mut)}
+button.b{background:var(--panel2);color:var(--fg);border:1px solid var(--line);padding:7px 14px;border-radius:8px;cursor:pointer;font:inherit}
+button.b:hover{border-color:var(--gold)}button.p{background:var(--gold);color:#111;border-color:var(--gold);font-weight:600}
+input,select,textarea{background:#0b0d12;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit}
+textarea{width:100%;min-height:220px;font-family:Consolas,monospace;font-size:12px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500;font-size:12px;position:sticky;top:0;background:var(--panel)}
+td img{width:22px;height:22px;vertical-align:middle;margin-right:6px}
+.logs{font-family:Consolas,monospace;font-size:12px;max-height:340px;overflow:auto;white-space:pre-wrap;color:#c9d1d9}
+.verdict{font-size:20px;font-weight:700;padding:8px 12px;border-radius:8px;color:#0b0d10;margin:8px 0}
+.k-wear{background:var(--green)}.k-sell{background:var(--gold)}.k-craft{background:var(--purple)}.k-trash{background:#8b949e}.k-danger{background:var(--red)}.k-info{background:var(--blue)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.w-table{max-height:520px;overflow:auto}
+.chk{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px dashed #222733;cursor:pointer}.chk.done span{color:var(--mut);text-decoration:line-through}
+.scroll{max-height:640px;overflow:auto}small{color:var(--mut)}code{background:#0b0d12;padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚔ PoE2 Companion</h1>
+  <span class="pill" id="hLeague">league: …</span>
+  <span class="pill" id="hZone">zone: …</span>
+  <nav id="nav">
+    <button data-t="home" class="on">Tổng quan</button><button data-t="eval">Soi đồ</button><button data-t="build">Build Profile</button>
+    <button data-t="prices">Giá thị trường</button><button data-t="filter">Loot Filter</button><button data-t="flip">Currency &amp; Flipping</button><button data-t="guide">Zone Guide</button><button data-t="settings">Cài đặt</button>
+  </nav>
+</header>
+<main>
+<div id="updBanner" class="card" style="display:none;border-color:var(--gold);margin-bottom:16px;background:#1d1a0f">
+ <div class="row" style="margin:0"><b class="warn" id="updBannerTxt"></b><button class="b p" onclick="updApply()">Cập nhật &amp; Khởi động lại</button><button class="b" onclick="this.parentNode.parentNode.style.display='none'">Để sau</button></div></div>
+<!-- HOME -->
+<section id="home" class="on">
+ <div class="card" id="updCard" style="margin-bottom:16px"><h3>Cập nhật ứng dụng (GitHub)</h3>
+  <div class="kv" id="updInfo"></div>
+  <pre id="updNotes" class="logs" style="display:none;max-height:140px;margin:10px 0 0"></pre>
+  <div class="row"><button class="b" id="updCheckBtn" onclick="updCheck()">Kiểm tra bản mới</button>
+   <button class="b p" id="updApplyBtn" onclick="updApply()" style="display:none">Cập nhật &amp; Khởi động lại</button>
+   <label><input type="checkbox" id="uChk" onchange="updCfg()"> Tự kiểm tra (15s sau khi mở + mỗi 6 giờ)</label>
+   <label><input type="checkbox" id="uApp" onchange="updCfg()"> Tự cập nhật + khởi động lại (không làm khi đang trong game)</label></div>
+  <details><summary class="mut" style="cursor:pointer">Repo / GitHub token (cần cho repo private)</summary>
+   <div class="row">Repo <input id="uRepo" size="30"> Nhánh <input id="uBr" size="8"> Token <input id="uTok" type="password" size="36" placeholder="github_pat_… (quyền Contents: read)" autocomplete="off"> <button class="b" onclick="updCfg(true)">Lưu</button></div>
+   <small>Token chỉ lưu trong <code>user\config.json</code> (không bao giờ lên GitHub). <code>user\</code> luôn được giữ nguyên khi cập nhật; trước mỗi lần cập nhật app tự backup vào <code>user\backups\</code>.</small></details></div>
+ <div class="grid">
+  <div class="card"><h3>Trạng thái</h3><div class="kv" id="status"></div>
+   <div class="row"><button class="b" onclick="post('/api/overlay/guide')">Bật/tắt Zone HUD</button><button class="b" onclick="refreshPrices(true)">Cập nhật giá + filter</button><button class="b" onclick="post('/api/datasync/run').then(()=>{toast('Đang đồng bộ league / giá / filter / gold fee…');setTimeout(load,6000)})">Đồng bộ dữ liệu ngay</button></div></div>
+  <div class="card"><h3>Hotkeys</h3><div class="kv" id="hk"></div>
+   <p><small>Soi đồ: rê chuột vào item trong game → <b>Ctrl+C</b> (auto-soi) hoặc Ctrl+C rồi bấm hotkey Soi đồ. App không gửi phím nào vào game.</small></p></div>
+  <div class="card"><h3>Lần soi gần nhất</h3><div id="lastEval" class="mut">Chưa có.</div></div>
+ </div>
+ <div class="card" style="margin-top:16px"><h3>Log</h3><div class="logs" id="logs"></div></div>
+</section>
+<!-- EVAL -->
+<section id="eval">
+ <div class="grid">
+  <div class="card"><h3>Dán text item (test)</h3><textarea id="evalText" placeholder="Item Class: Boots&#10;Rarity: Rare&#10;..."></textarea>
+   <div class="row"><button class="b p" onclick="doEval(false)">Chấm điểm</button><button class="b" onclick="doEval(true)">Chấm + hiện overlay</button>
+   <button class="b" onclick="post('/api/equip').then(r=>toast(r.ok?'Đã lưu làm đồ đang mặc':'Chưa có món hợp lệ'))">Lưu món vừa soi = đồ đang mặc</button></div></div>
+  <div class="card"><h3>Kết quả</h3><div id="evalOut" class="mut">—</div></div>
+  <div class="card"><h3>Đồ đang mặc (để so sánh)</h3><div id="equipped"></div><div class="row"><button class="b" onclick="post('/api/equip/clear').then(load)">Xoá hết</button></div>
+  <small>Hotkey <b id="hkEquip"></b>: lưu món vừa soi làm đồ đang mặc cho slot đó.</small></div>
+ </div>
+</section>
+<!-- BUILD -->
+<section id="build">
+ <div class="card"><h3>Build profile</h3>
+  <div class="row"><select id="profSel" onchange="pickProfile()"></select><button class="b p" onclick="activateProfile()">Dùng profile này</button>
+  <button class="b" onclick="resetProfile()">Reset preset</button><button class="b" onclick="deleteProfile()">Xoá (custom)</button><span id="profActive" class="pill"></span></div>
+  <div class="row">Tên <input id="pName" size="28"> Mô tả <input id="pDesc" size="60"> Ngưỡng "Mặc" <input id="pWear" type="number" style="width:70px"> /100</div>
+  <div class="row"><small>Vũ khí build dùng:</small><span id="pClasses"></span></div>
+  <div class="w-table"><table><thead><tr><th>Stat</th><th>Trọng số (0–3)</th><th>Tối thiểu (cảnh báo nếu roll thấp hơn)</th></tr></thead><tbody id="wBody"></tbody></table></div>
+  <div class="row"><button class="b p" onclick="saveProfile(false)">Lưu profile</button><button class="b" onclick="saveProfile(true)">Lưu thành profile mới…</button></div>
+ </div>
+</section>
+<!-- PRICES -->
+<section id="prices">
+ <div class="card"><h3>Giá thị trường</h3>
+  <div class="row"><input id="pq" placeholder="Tìm (vd: Divine, Omen, Rune, tên unique…)" size="40" oninput="loadPrices()">
+  <select id="pg" onchange="loadPrices()"><option value="">Tất cả</option><option value="currency">Currency</option><option value="omens">Omens</option><option value="runes">Runes</option><option value="soulcores">Soul Cores</option><option value="catalysts">Catalysts</option><option value="essences">Essences</option><option value="fragments">Fragments/Keys</option><option value="delirium">Delirium</option><option value="abyss">Abyss</option><option value="expedition">Expedition</option><option value="gems">Gems</option><option value="idols">Idols</option><option value="unique">Uniques</option></select>
+  <button class="b p" onclick="refreshPrices(false)">Cập nhật giá ngay</button><span id="pSum" class="mut"></span></div>
+  <div id="pWarn" class="warn"></div>
+  <div class="scroll"><table><thead><tr><th>Item</th><th>Giá</th><th>Nhóm</th><th>Giao dịch/Listing</th><th>Nguồn</th></tr></thead><tbody id="pBody"></tbody></table></div>
+ </div>
+</section>
+<!-- FILTER -->
+<section id="filter">
+ <div class="grid">
+  <div class="card"><h3>Loot Filter động</h3>
+   <div class="kv" id="fStatus"></div>
+   <div class="row"><label>Base filter</label><select id="fBase" style="max-width:420px"></select></div>
+   <div class="row"><label>Style tier (FilterBlade)</label><select id="fStyle" style="max-width:420px"></select></div>
+   <div class="row"><label><input type="checkbox" id="fAuto"> Tự cập nhật</label> mỗi <input id="fInt" type="number" style="width:70px"> phút · giá mỗi <input id="pInt" type="number" style="width:70px"> phút</div>
+   <div class="row">Divine-tier ≥ <input id="tDiv" type="number" step="0.1" style="width:70px"> Div · High ≥ <input id="tHigh" type="number" style="width:70px"> Ex · Mid ≥ <input id="tMid" type="number" step="0.5" style="width:70px"> Ex · Waystone ≥ T<input id="tWs" type="number" style="width:55px"> · tối thiểu <input id="tMin" type="number" style="width:55px"> giao dịch/listing</div>
+   <div class="row"><button class="b" onclick="saveFilterCfg()">Lưu cài đặt</button><button class="b p" onclick="genFilter()">Tạo filter ngay</button><button class="b" onclick="preview()">Xem rule giá</button></div>
+   <p><small>File gốc không bao giờ bị sửa. App chỉ ghi <code>PoE2Companion_Dynamic.filter</code>. Trong game: Options → Game → Item Filter → chọn <b>PoE2Companion_Dynamic</b> (1 lần). Sau mỗi lần cập nhật, gõ <code>/itemfilter PoE2Companion_Dynamic</code> trong chat hoặc chọn lại để nạp.</small></p>
+  </div>
+  <div class="card"><h3>Các file .filter</h3><div id="fFiles"></div></div>
+  <div class="card"><h3>Tier màu / âm thanh học từ FilterBlade</h3><div id="fTheme" class="scroll"></div></div>
+ </div>
+ <div class="card" style="margin-top:16px"><h3>Preview rule giá</h3><pre class="logs" id="fPrev">—</pre></div>
+</section>
+<!-- FLIP -->
+<section id="flip">
+ <div class="grid">
+  <div class="card"><h3>Thị trường Currency Exchange</h3><div class="kv" id="flSum"></div>
+   <div class="row"><button class="b p" onclick="flipRefresh()">Tải lại dữ liệu GGG</button><span id="flBusy" class="mut"></span></div>
+   <small>Dữ liệu chính thức của GGG theo từng giờ (giờ vừa đóng, trễ ~1 giờ). Giá = giá trung bình theo khối lượng (VWAP) của giờ đó; thấp/cao = tỷ lệ thấp nhất/cao nhất đã khớp trong giờ — không phải sổ lệnh live.</small></div>
+  <div class="card"><h3>Watchlist &amp; giá mục tiêu</h3><div id="flWatch"></div>
+   <div class="row"><input id="wName" list="flNames" placeholder="Tên item (vd Divine Orb, Omen of …)" size="26"><select id="wDir"><option value="<=">≤ (mua khi rẻ)</option><option value=">=">≥ (bán khi đắt)</option></select>
+   <input id="wTgt" type="number" step="0.01" style="width:80px" placeholder="giá"><select id="wUnit"><option value="ex">Ex</option><option value="div">Div</option></select><button class="b p" onclick="addWatch()">Thêm</button></div>
+   <small>Khi đạt mục tiêu: dòng chuyển xanh, ghi log và hiện thông báo khay hệ thống (1 lần mỗi lần chạm).</small></div>
+ </div>
+ <div class="card" style="margin-top:16px"><h3>Máy tính Gold &amp; lợi nhuận</h3>
+  <div class="row">Item <input id="cItem" list="flNames" size="28" onchange="calcPick()"> đổi với <select id="cBase" onchange="calcPick()"><option value="Ex">Exalted</option><option value="Div">Divine</option><option value="Chaos">Chaos</option></select>
+   Vốn <input id="cCap" type="number" style="width:90px" value="100" oninput="calc()"><select id="cCapU" onchange="calc()"><option value="ex">Ex</option><option value="div">Div</option></select>
+   <button class="b" onclick="calcPick()">Lấy giá live</button></div>
+  <div class="row">Giá mua 1 món <input id="cBuy" type="number" step="0.0001" style="width:100px" oninput="calc()"> <span class="cBu"></span> · Giá bán <input id="cSell" type="number" step="0.0001" style="width:100px" oninput="calc()"> <span class="cBu"></span>
+   · Gold/món nhận khi mua <input id="cG1" type="number" style="width:80px" oninput="calc()"> · Gold/món nhận khi bán (<span class="cBu"></span>) <input id="cG2" type="number" style="width:80px" oninput="calc()">
+   <button class="b" onclick="saveFees()">Lưu Gold/món</button></div>
+  <div id="cOut" class="kv" style="grid-template-columns:230px 1fr"></div>
+  <small id="cNote" class="mut"></small>
+ </div>
+ <div class="card" style="margin-top:16px"><h3>Gợi ý kèo Flip (xếp theo Ex lời / 10k Gold)</h3>
+  <div class="row">Vốn <input id="sCap" type="number" style="width:80px"><select id="sCapU"><option value="ex">Ex</option><option value="div">Div</option></select>
+   · KL tối thiểu <input id="sVol" type="number" style="width:70px"> Ex/giờ · ≥ <input id="sUnits" type="number" style="width:60px"> món/giờ
+   · Bắt được <input id="sCapt" type="number" style="width:55px">% biên độ · Trượt giá <input id="sSlip" type="number" step="0.1" style="width:55px">%
+   · Chiếm tối đa <input id="sTake" type="number" style="width:55px">% KL giờ · Lời tối thiểu <input id="sMin" type="number" step="0.1" style="width:55px">%
+   · Gold ×<input id="sMult" type="number" step="0.05" style="width:60px"> · 10k Gold ≈ <input id="sGv" type="number" step="0.1" style="width:55px"> Ex
+   <button class="b p" onclick="flipRecalc()">Tính lại</button></div>
+  <h4>A · Spread trong giờ (đặt lệnh mua thấp – bán cao cùng 1 cặp)</h4><div id="flA"></div>
+  <h4>B · Vòng chéo 3 chân (Ex → X → Div/Chaos → Ex)</h4><div id="flB"></div>
+ </div>
+ <div class="card" style="margin-top:16px"><h3>Tỷ giá live</h3>
+  <div class="row"><input id="rq" placeholder="Tìm item…" size="30" oninput="renderRates()"><label><input type="checkbox" id="rLiq" checked onchange="renderRates()"> chỉ cặp có giao dịch</label><span id="rCnt" class="mut"></span></div>
+  <div class="scroll"><table><thead><tr><th>Item</th><th>Giá (Ex)</th><th>Div</th><th>1h</th><th>6h</th><th>24h</th><th>Từ đầu</th><th>KL/giờ</th><th>Thấp–Cao (Ex)</th><th>poe.ninja</th><th>Gold/món</th><th>Biểu đồ</th></tr></thead><tbody id="rBody"></tbody></table></div>
+ </div>
+ <datalist id="flNames"></datalist>
+</section>
+<!-- GUIDE -->
+<section id="guide">
+ <div class="grid">
+  <div class="card"><h3>Hiện tại</h3><div class="kv" id="gNow"></div>
+   <div class="row"><button class="b" onclick="post('/api/overlay/guide')">Bật/tắt HUD</button><button class="b" onclick="post('/api/session/reset').then(load)">Reset phiên map</button>
+   <button class="b" onclick="post('/api/guide/reload')">Nạp lại zones.json</button></div>
+   <div class="row"><input id="simLine" size="44" placeholder="Test: You have entered The Azak Bog."><button class="b" onclick="simZone()">Giả lập</button></div>
+   <h3 style="margin-top:14px">Lịch sử zone</h3><div id="gHist" class="logs" style="max-height:200px"></div></div>
+  <div class="card"><h3>Thưởng vĩnh viễn campaign</h3><div id="gRewards" class="scroll"></div>
+   <div class="row"><button class="b" onclick="if(confirm('Bỏ tick tất cả?'))post('/api/guide/reset_rewards').then(loadGuide)">Bỏ tick tất cả (nhân vật mới)</button></div></div>
+ </div>
+</section>
+<!-- SETTINGS -->
+<section id="settings">
+ <div class="card"><h3>Cài đặt</h3>
+  <div class="kv" style="grid-template-columns:240px 1fr">
+   <div>League</div><div><input id="sLeague" size="30"> <small>"auto" = league mới nhất trên poe.ninja (tự fallback nếu chưa có giá)</small></div>
+   <div>Client.txt</div><div><input id="sClient" size="70"> <small>trống = tự dò</small></div>
+   <div>Thư mục filter</div><div><input id="sFdir" size="70"> <small>trống = Documents\My Games\Path of Exile 2</small></div>
+   <div>Auto-soi khi Ctrl+C item</div><div><input type="checkbox" id="sAuto"></div>
+   <div>Chỉ auto-soi khi PoE2 đang focus</div><div><input type="checkbox" id="sFocus"></div>
+   <div>Overlay tự tắt sau (giây)</div><div><input id="sTimeout" type="number" style="width:80px"></div>
+   <div>Hotkeys (cần khởi động lại app)</div><div>Soi <input id="hkE" size="12"> Guide <input id="hkG" size="12"> Lưu đồ mặc <input id="hkQ" size="12"> Refresh <input id="hkR" size="12"></div>
+   <div>Mod Waystone cần tránh (mỗi dòng 1 cụm, # = số)</div><div><textarea id="sAvoid" style="min-height:120px"></textarea></div>
+  </div>
+  <div class="row"><button class="b p" onclick="saveSettings()">Lưu</button><button class="b" onclick="if(confirm('Thoát app?'))post('/api/quit')">Thoát app</button></div>
+ </div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let CFG=null,STATE=null,GUIDE=null;
+const fmtT=t=>t?new Date(t*1000).toLocaleString('vi-VN'):'—';
+const ago=t=>{if(!t)return'chưa bao giờ';const m=Math.round((Date.now()/1000-t)/60);return m<1?'vừa xong':m<60?m+' phút trước':Math.round(m/6)/10+' giờ trước'};
+async function get(u){return (await fetch(u)).json()}
+async function post(u,b){return (await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})})).json()}
+function toast(m){const d=document.createElement('div');d.textContent=m;d.style.cssText='position:fixed;right:20px;bottom:20px;background:#e3b341;color:#111;padding:10px 16px;border-radius:8px;font-weight:600;z-index:9';document.body.appendChild(d);setTimeout(()=>d.remove(),2500)}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on');({flip:loadFlip,prices:loadPrices,filter:loadFilters,guide:loadGuide,build:loadBuild,settings:loadSettings})[b.dataset.t]?.()});
+function evalHtml(e){if(!e)return'<span class="mut">—</span>';return `<div style="font-weight:700;font-size:16px">${esc(e.title)}</div><small>${esc(e.subtitle||'')}</small>
+ <div class="verdict k-${e.verdict_kind}">${esc(e.verdict)}</div>${(e.tags||[]).map(t=>`<span class="pill">${esc(t)}</span> `).join('')}
+ <ul>${(e.lines||[]).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>${e.trade_url?`<div><a href="${esc(e.trade_url)}" target="_blank" style="color:#58a6ff">Mở trade2 để xem listing</a></div>`:''}<small>Profile: ${esc(e.profile||'')}</small>`}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function dsRows(d){if(!d)return'';const l=d.league||{},g=d.gold_fees||{},f=d.filter||{};
+ return '<div>League tự dò</div><div>'+esc(l.current||'?')+(l.source?' <small>('+esc(l.source)+')</small>':'')+' · kiểm tra '+(l.checked?ago(l.checked):'chưa')+(l.changed_at?' · <span class=warn>đổi từ '+esc(l.previous||'')+' '+ago(l.changed_at)+'</span>':'')+(l.error?' <span class=bad>'+esc(l.error)+'</span>':'')+'</div>'
+ +'<div>Lý do tạo filter</div><div>'+(f.reason?esc(f.reason)+' · '+ago(f.time):'—')+'</div>'
+ +'<div>Gold fee</div><div>'+(g.updated?g.count+' dòng · '+ago(g.updated)+(g.changed?' · '+g.changed+' thay đổi':''):'dùng file có sẵn')+(g.error?' <span class=warn>'+esc(g.error)+'</span>':'')+'</div>'}
+let UPD=null,updInit=false;
+async function updRender(){const u=await get('/api/update/status');UPD=u;
+ const when=u.checked_at?ago(u.checked_at):'chưa kiểm tra';
+ $('updInfo').innerHTML='<div>Phiên bản hiện tại</div><div><b>v'+esc(u.current)+'</b> <small>('+u.mode+' mode'+(u.has_token?' · có token':'')+')</small></div>'
+  +'<div>Bản mới nhất</div><div>'+(u.latest?'<b class='+(u.available?'warn':'ok')+'>v'+esc(u.latest)+'</b>'+(u.available?' — có bản mới':' — đang dùng bản mới nhất')+(u.released_at?' <small>('+esc(u.released_at)+')</small>':''):'—')+'</div>'
+  +'<div>Kiểm tra lần cuối</div><div>'+when+(u.next_check_at?' <small>· lần sau '+fmtT(u.next_check_at)+'</small>':'')+'</div>'
+  +'<div>Repo</div><div>'+esc(u.repo)+' <small>@'+esc(u.branch)+'</small></div>'
+  +(u.phase!=='idle'?'<div>Trạng thái</div><div class=warn>'+({checking:'đang kiểm tra…',applying:'đang tải + cài bản mới…',restarting:'đang khởi động lại…'}[u.phase]||u.phase)+'</div>':'')
+  +(u.error?'<div>Lỗi</div><div class=bad>'+esc(u.error)+'</div>':'')
+  +(u.last_apply&&u.last_apply.error?'<div>Lần cập nhật gần nhất</div><div class=bad>'+esc(u.last_apply.error)+'</div>':'')
+  +(u.last_update?'<div>Đã cập nhật</div><div>v'+esc(u.last_update.from)+' → v'+esc(u.last_update.to)+' <small>('+fmtT(u.last_update.time)+')</small></div>':'');
+ $('updNotes').style.display=u.available&&u.notes?'block':'none';$('updNotes').textContent=u.notes||'';
+ $('updApplyBtn').style.display=u.available?'':'none';$('updApplyBtn').textContent='Cập nhật & Khởi động lại'+(u.latest?' → v'+u.latest:'');
+ const bn=$('updBanner');if(u.available&&u.phase==='idle'){bn.style.display='block';$('updBannerTxt').textContent='🔔 Có bản mới v'+u.latest+(u.notes?' — '+u.notes.split('\n')[0].slice(0,140):'')}else if(!u.available){bn.style.display='none'}
+ if(document.activeElement!==$('uChk'))$('uChk').checked=u.auto_check;if(document.activeElement!==$('uApp'))$('uApp').checked=u.auto_apply;
+ if(!updInit){updInit=true;$('uRepo').value=u.repo;$('uBr').value=u.branch;$('uTok').placeholder=u.has_token?'(đã lưu token — nhập để thay)':'github_pat_… (quyền Contents: read)'}}
+async function updCheck(){$('updCheckBtn').disabled=true;$('updCheckBtn').textContent='Đang kiểm tra…';try{const u=await post('/api/update/check');toast(u.error?'Lỗi: '+u.error:(u.available?'Có bản mới v'+u.latest:'Đang dùng bản mới nhất'))}finally{$('updCheckBtn').disabled=false;$('updCheckBtn').textContent='Kiểm tra bản mới'}updRender()}
+async function updApply(){if(!confirm('Cập nhật lên v'+(UPD&&UPD.latest)+' và khởi động lại app? (cấu hình trong user giữ nguyên, app tự backup trước)'))return;const r=await post('/api/update/apply',{});toast(r.ok?'Đang cập nhật… app sẽ tự khởi động lại':'Lỗi: '+r.error);updRender();const t=setInterval(()=>{updRender();get('/api/state').catch(()=>{clearInterval(t);toast('App đang khởi động lại… tải lại trang sau vài giây');setTimeout(()=>location.reload(),9000)})},2000)}
+async function updCfg(full){const b={auto_check_update:$('uChk').checked,auto_apply_update:$('uApp').checked};if(full){b.update_repo=$('uRepo').value.trim();b.update_branch=$('uBr').value.trim()||'main';if($('uTok').value)b.github_token=$('uTok').value.trim();}
+ await post('/api/update/config',b);if(full){$('uTok').value='';toast('Đã lưu')}updRender()}
+async function load(){
+ const s=await get('/api/state');STATE=s;const p=s.prices;updRender();
+ $('hLeague').textContent='league: '+(p.league||'?')+(p.wanted_league&&p.wanted_league!==p.league?' (chờ '+p.wanted_league+')':'');
+ $('hZone').textContent='zone: '+(s.zone.zone||'—');
+ const f=s.filter||{};
+ $('status').innerHTML=`<div>Giá</div><div>${p.n_items} items · ${p.n_uniques} uniques · 1 Div = ${p.divine_ex?p.divine_ex.toFixed(1):'?'} Ex · ${ago(p.updated)} ${p.busy?'<span class=warn>(đang cập nhật…)</span>':''}</div>
+ <div>Nguồn</div><div>${esc((p.sources||[]).join(' + '))}</div>${p.warning?`<div>Cảnh báo</div><div class=warn>${esc(p.warning)}</div>`:''}
+ <div>Loot filter</div><div>${f.time?(f.ok?'<span class=ok>OK</span>':'<span class=bad>Lỗi</span>')+' · '+ago(f.time)+' · '+(f.rules??0)+' rule':'chưa tạo'} ${f.error?'<span class=bad>'+esc(f.error)+'</span>':''}</div>
+ ${dsRows(s.datasync)}
+ <div>Client.txt</div><div>${esc(s.client_txt||'không tìm thấy')} <small>(${esc(s.watcher)})</small></div>
+ <div>Zone</div><div>${esc(s.zone.zone||'—')} <small>${esc(s.zone.kind)} ${s.zone.level?'· lvl '+s.zone.level:''}</small></div>
+ <div>Phiên map</div><div>${s.session.count} map</div><div>Profile</div><div>${esc(s.profile)}</div>
+ <div>Auto-soi Ctrl+C</div><div>${s.auto_eval?'<span class=ok>Bật</span>':'Tắt'}</div><div>Zone HUD</div><div>${s.guide_visible?'<span class=ok>Hiện</span>':'Ẩn'}</div>`;
+ const hk=s.hotkeys;$('hk').innerHTML=`<div>Soi đồ (clipboard)</div><div><b>${hk.evaluate}</b></div><div>Bật/tắt Zone HUD</div><div><b>${hk.guide}</b></div><div>Lưu đồ đang mặc</div><div><b>${hk.equip}</b></div><div>Cập nhật giá + filter</div><div><b>${hk.refresh}</b></div><div>Đóng popup</div><div><b>Esc</b> (hoặc click)</div>`+(s.hotkeys_failed.length?`<div class=bad>Lỗi đăng ký</div><div class=bad>${s.hotkeys_failed.join(', ')}</div>`:'');
+ $('hkEquip').textContent=hk.equip;$('lastEval').innerHTML=evalHtml(s.last_eval);
+ $('logs').textContent=s.logs.join('\n');$('logs').scrollTop=1e9;
+ $('equipped').innerHTML=Object.entries(s.equipped||{}).map(([k,v])=>`<div><b>${esc(k)}</b>: ${esc(v.name)} — ${Math.round(v.score)} điểm</div>`).join('')||'<span class=mut>Chưa lưu món nào.</span>';
+}
+async function doEval(show){const r=await post('/api/evaluate',{text:$('evalText').value,show});$('evalOut').innerHTML=r.eval?evalHtml(r.eval):'<span class=bad>Không nhận ra text item PoE 2 (cần bắt đầu bằng "Item Class:")</span>'}
+// ---- build
+async function loadBuild(){const r=await get('/api/config');CFG=r;const sel=$('profSel');sel.innerHTML=Object.entries(r.config.profiles).map(([k,p])=>`<option value="${k}">${esc(p.name)}${k===r.config.active_profile?' ✓':''}</option>`).join('');sel.value=r.config.active_profile;pickProfile()}
+function pickProfile(){const k=$('profSel').value,p=CFG.config.profiles[k];$('profActive').textContent='Đang dùng: '+CFG.config.profiles[CFG.config.active_profile].name;$('pName').value=p.name;$('pDesc').value=p.desc||'';$('pWear').value=p.wear_score;
+ $('pClasses').innerHTML=CFG.weapon_classes.map(c=>`<label style="margin-right:8px"><input type="checkbox" class="wc" value="${c}" ${p.weapon_classes.includes(c)?'checked':''}> ${c}</label>`).join('');
+ $('wBody').innerHTML=Object.entries(CFG.stats).map(([k,l])=>`<tr><td>${esc(l)} <small>${k}</small></td><td><input type="range" min="0" max="3" step="0.1" data-k="${k}" class="wt" value="${p.weights[k]||0}" oninput="this.nextElementSibling.textContent=this.value"> <b>${p.weights[k]||0}</b></td><td><input type="number" data-k="${k}" class="mn" style="width:90px" value="${p.minimums[k]??''}"></td></tr>`).join('')}
+async function saveProfile(asNew){let k=$('profSel').value;if(asNew){const n=prompt('Tên profile mới:',$('pName').value+' (custom)');if(!n)return;k='custom_'+Date.now();$('pName').value=n}
+ const w={},m={};document.querySelectorAll('.wt').forEach(i=>{if(+i.value>0)w[i.dataset.k]=+i.value});document.querySelectorAll('.mn').forEach(i=>{if(i.value!=='')m[i.dataset.k]=+i.value});
+ await post('/api/profile/save',{key:k,profile:{name:$('pName').value,desc:$('pDesc').value,wear_score:+$('pWear').value,weapon_classes:[...document.querySelectorAll('.wc:checked')].map(i=>i.value),weights:w,minimums:m}});toast('Đã lưu & kích hoạt');loadBuild()}
+async function activateProfile(){await post('/api/profile/activate',{key:$('profSel').value});toast('Đã chuyển profile');loadBuild()}
+async function resetProfile(){await post('/api/profile/reset',{key:$('profSel').value});loadBuild()}
+async function deleteProfile(){await post('/api/profile/delete',{key:$('profSel').value});loadBuild()}
+// ---- prices
+let pt;function loadPrices(){clearTimeout(pt);pt=setTimeout(async()=>{const r=await get('/api/prices?q='+encodeURIComponent($('pq').value)+'&group='+$('pg').value);const s=r.summary;
+ $('pSum').textContent=`${s.league} · ${s.n_items}+${s.n_uniques} giá (${s.n_unique_live_league||0} unique có dữ liệu league này${s.unique_ref_league?' · tham khảo '+s.unique_ref_league:''}) · 1 Div = ${s.divine_ex?s.divine_ex.toFixed(1):'?'} Ex · ${ago(s.updated)}${s.busy?' · đang cập nhật…':''}`;$('pWarn').textContent=s.warning||'';
+ $('pBody').innerHTML=r.rows.map(x=>`<tr><td>${x.icon?`<img src="${x.icon}" loading="lazy">`:''}${esc(x.name)}</td><td><b>${esc(x.fmt)}</b></td><td>${esc(x.group)}</td><td>${x.qty}</td><td><small>${x.src}</small></td></tr>`).join('')},200)}
+async function refreshPrices(f){await post('/api/prices/refresh',{filter:f});toast('Đang cập nhật giá…');setTimeout(()=>{load();loadPrices()},8000)}
+// ---- filter
+async function loadFilters(){const r=await get('/api/filters'),c=(await get('/api/config')).config;CFG={...(CFG||{}),config:c};
+ const st=r.status||{};$('fStatus').innerHTML=`<div>Thư mục</div><div>${esc(r.dir)}</div><div>Filter game đang dùng</div><div>${esc(r.ingame?r.ingame.label:'?')}</div><div>Base sẽ dùng</div><div>${esc(r.base_resolved||'(không có)')}</div>
+ <div>Lần tạo gần nhất</div><div>${st.time?fmtT(st.time)+' · '+(st.ok?'<span class=ok>OK</span>':'<span class=bad>'+esc(st.error||(st.errors||[]).join('; '))+'</span>'):'—'}</div>
+ ${st.rules!=null?`<div>Thống kê</div><div>Divine ${st.divine} · High ${st.high} · Mid ${st.mid} · Unique bases ${st.u_div}/${st.u_high}/${st.u_maybe} · bỏ ${st.skipped_invalid} tên không hợp lệ, ${st.skipped_illiquid??0} món ít giao dịch</div><div>File</div><div>${esc(st.path)} (${Math.round(st.bytes/1024)} KB)</div>`:''}`;
+ $('fBase').innerHTML=`<option value="auto">Tự động: filter game đang chọn (${esc(r.ingame?r.ingame.label:'?')})</option><option value="">Không dùng base (chỉ rule giá)</option>`+r.files.filter(f=>!f.ours).map(f=>`<option value="${esc(f.path)}">${esc(f.name)}</option>`).join('');$('fBase').value=c.base_filter;
+ $('fStyle').innerHTML='<option value="auto">Tự động (base nếu là NeverSink, không thì Test_* mới nhất)</option>'+r.files.filter(f=>!f.ours&&!f.online).map(f=>`<option value="${esc(f.path)}">${esc(f.name)}</option>`).join('');$('fStyle').value=c.style_filter||'auto';loadTheme();
+ $('fAuto').checked=c.filter_auto_update;$('fInt').value=c.filter_interval_min;$('pInt').value=c.price_interval_min;$('tDiv').value=c.thresholds.divine_tier_div;$('tHigh').value=c.thresholds.high_ex;$('tMid').value=c.thresholds.mid_ex;$('tWs').value=c.filter_waystone_min_tier;$('tMin').value=c.filter_min_trades;
+ $('fFiles').innerHTML='<table>'+r.files.map(f=>`<tr><td>${f.ours?'⭐ ':''}${esc(f.name)}</td><td>${Math.round(f.size/1024)} KB</td><td><small>${fmtT(f.mtime)}</small></td></tr>`).join('')+'</table>'}
+async function saveFilterCfg(){await post('/api/config',{base_filter:$('fBase').value,style_filter:$('fStyle').value,filter_auto_update:$('fAuto').checked,filter_interval_min:+$('fInt').value,price_interval_min:+$('pInt').value,filter_waystone_min_tier:+$('tWs').value,filter_min_trades:+$('tMin').value,thresholds:{divine_tier_div:+$('tDiv').value,high_ex:+$('tHigh').value,mid_ex:+$('tMid').value,sell_ex:CFG.config.thresholds.sell_ex}});toast('Đã lưu');loadFilters()}
+async function genFilter(){await saveFilterCfg();const r=await post('/api/filter/generate');toast(r.ok?'Đã tạo filter ('+r.rules+' rule)':'Lỗi: '+(r.error||r.errors));loadFilters()}
+async function preview(){const r=await get('/api/filter/preview');$('fPrev').textContent=r.text}
+
+// ---- currency & flipping
+let FL=null;const nf=(x,d)=>x==null||isNaN(x)?'—':(Math.abs(x)>=100?Math.round(x).toLocaleString('vi-VN'):(+x).toFixed(d??(Math.abs(x)>=10?1:Math.abs(x)>=1?2:3)));
+const pct=x=>x==null?'<span class=mut>—</span>':`<span class="${x>0?'ok':x<0?'bad':''}">${x>0?'+':''}${x.toFixed(1)}%</span>`;
+const hr=t=>t?new Date(t*1000).toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}):'—';
+const liqB=l=>`<span class="pill" style="border-color:${l==='Cao'?'var(--green)':l==='Trung bình'?'var(--gold)':'var(--red)'}">${l}</span>`;
+function spark(s){const v=s.map(x=>x[1]).filter(x=>x!=null);if(v.length<2)return'';const mn=Math.min(...v),mx=Math.max(...v),w=110,h=26;const pts=s.filter(x=>x[1]!=null).map((x,i,a)=>`${(i/(a.length-1)*w).toFixed(1)},${(h-2-(mx>mn?(x[1]-mn)/(mx-mn):.5)*(h-4)).toFixed(1)}`).join(' ');const up=v[v.length-1]>=v[0];return `<svg width="${w}" height="${h}"><polyline fill="none" stroke="${up?'#3fb950':'#f85149'}" stroke-width="1.6" points="${pts}"/></svg>`}
+async function loadFlip(){FL=await get('/api/flipping');const r=FL,c=r.config;
+ $('flBusy').textContent=r.busy?'đang tải…':'';
+ $('flSum').innerHTML=r.error&&!r.rates?`<div>Lỗi</div><div class=bad>${esc(r.error)}</div>`:`<div>League</div><div><b>${esc(r.league||'?')}</b></div>
+ <div>Giờ dữ liệu</div><div>${hr(r.hour)} → ${hr(r.hour+3600)} <small>(${r.hours} giờ lịch sử từ ${hr(r.first_hour)} · tải ${ago(r.updated)})</small></div>
+ <div>1 Divine</div><div><b>${nf(r.div_ex)} Ex</b> <small>(Exchange VWAP)</small> · poe.ninja: ${nf(r.ninja_div_ex)} Ex</div>
+ <div>1 Chaos</div><div>${nf(r.chaos_ex)} Ex</div><div>Số cặp</div><div>${r.n_markets} cặp giao dịch trong giờ</div>
+ <div>Nguồn</div><div><small>${esc((r.sources||[]).join(' · '))}</small></div>
+ <div>Phí Gold</div><div><small>${esc(r.fees_source||'')}. Tính trên số món <b>nhận về</b> (ô "I Want"). ${r.n_fee_est||0} item chưa có bảng → ước tính (đánh dấu *). Có thể chỉnh trong máy tính.</small></div>`+(r.error?`<div>Cảnh báo</div><div class=warn>${esc(r.error)}</div>`:'');
+ $('flNames').innerHTML=(r.rates||[]).map(x=>`<option value="${esc(x.name)}">`).join('');
+ $('flWatch').innerHTML=r.watchlist.length?'<table><tr><th>Item</th><th>Mục tiêu</th><th>Hiện tại</th><th></th></tr>'+r.watchlist.map(w=>`<tr style="${w.hit?'background:#12361f':''}"><td>${w.hit?'🔔 ':''}${esc(w.name)}</td><td>${esc(w.dir)} ${w.target} ${w.unit}</td><td><b>${nf(w.current)}</b> ${w.unit} <small>${esc(w.src||'không có giá')}</small></td><td><button class=b onclick="post('/api/flipping/watch',{remove:${w.idx}}).then(loadFlip)">✕</button></td></tr>`).join('')+'</table>':'<span class=mut>Chưa theo dõi item nào.</span>';
+ $('sCap').value=c.capital;$('sCapU').value=c.capital_unit;$('sVol').value=c.min_vol_ex;$('sUnits').value=c.min_units;$('sCapt').value=c.capture_pct;$('sSlip').value=c.slippage_pct;$('sTake').value=c.take_pct;$('sMin').value=c.min_margin_pct;$('sMult').value=c.fee_mult;$('sGv').value=c.gold_value_ex_per10k;
+ renderSugg();renderRates();if(!$('cItem').value&&r.rates&&r.rates.length){$('cItem').value='Divine Orb';$('cCap').value=c.capital;$('cCapU').value=c.capital_unit;calcPick()}}
+function suggRow(s,i,kind){const head=kind==='A'?`${esc(s.item)} ⇄ ${s.base}`:esc(s.route);
+ const meta=kind==='A'?`Mua ~${nf(s.buy)} → bán ~${nf(s.sell)} ${s.base}/món (giờ: ${nf(s.lo)}–${nf(s.hi)}, TB ${nf(s.vwap)}) · ${s.qty} món`:`Lệch giá ${s.margin_pct}% theo VWAP · nếu khớp giá xấu nhất trong giờ: ${s.worst_pct??'?'}%`;
+ return `<details class="card" style="padding:10px;margin:6px 0"><summary style="cursor:pointer"><b>#${s.rank} ${head}</b> — lời <b class=ok>${nf(s.net_ex)} Ex</b> (${nf(s.net_div,3)} Div · ${s.net_pct}%) · vốn ${nf(s.capital_ex)} Ex · Gold <b>${Math.round(s.gold).toLocaleString('vi-VN')}</b> · <b class=warn>${s.per10k??'—'} Ex/10k Gold</b> · ${liqB(s.liq)} <small>KL ${nf(s.vol_ex)} Ex/giờ · lặp lại ${s.persist}/3 giờ trước</small></summary>
+ <div style="margin-top:8px"><small>${meta}</small><ol>${s.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>${(s.risk||[]).map(x=>`<div class=warn>⚠ ${esc(x)}</div>`).join('')}
+ ${kind==='A'?`<button class=b onclick='toCalc(${JSON.stringify({item:s.item,base:s.base,buy:s.buy,sell:s.sell,cap:s.capital_ex}).replace(/'/g,"&#39;")})'>Mở trong máy tính</button>`:''}</div></details>`}
+function renderSugg(){const r=FL;if(!r.spread){$('flA').innerHTML=$('flB').innerHTML='<span class=mut>Chưa có dữ liệu.</span>';return}
+ $('flA').innerHTML=r.spread.length?r.spread.slice(0,12).map((s,i)=>suggRow(s,i,'A')).join(''):'<span class=mut>Không có cặp nào đủ thanh khoản và đủ lời với ngưỡng hiện tại.</span>';
+ $('flB').innerHTML=r.cycles.length?r.cycles.slice(0,10).map((s,i)=>suggRow(s,i,'B')).join(''):'<span class=mut>Không có vòng chéo nào có lời sau phí với dữ liệu giờ này (thị trường đang khớp giá).</span>'}
+function renderRates(){if(!FL||!FL.rates)return;const q=$('rq').value.toLowerCase(),liq=$('rLiq').checked;const rows=FL.rates.filter(x=>(!q||x.name.toLowerCase().includes(q))&&(!liq||x.vol_ex>0));$('rCnt').textContent=rows.length+' item';
+ $('rBody').innerHTML=rows.slice(0,300).map(x=>`<tr><td>${x.icon?`<img src="${x.icon}" loading="lazy">`:''}${esc(x.name)}${x.via&&x.via!=='Ex'?` <small>(qua ${x.via})</small>`:''}</td><td><b>${nf(x.ex??x.ex_live)}</b></td><td>${nf(x.div,4)}</td><td>${pct(x.chg1)}</td><td>${pct(x.chg6)}</td><td>${pct(x.chg24)}</td><td>${pct(x.chg_all)}</td><td>${nf(x.vol_units,0)} <small>(${nf(x.vol_ex)} Ex)</small></td><td><small>${nf(x.lo_ex)}–${nf(x.hi_ex)}</small></td><td><small>${nf(x.ninja_ex)}</small></td><td>${x.gold}${x.gold_src==='ước tính'?'*':''}</td><td>${spark(x.spark)}</td></tr>`).join('')}
+async function flipRefresh(){await post('/api/flipping/refresh');toast('Đang tải dữ liệu Currency Exchange…');setTimeout(loadFlip,5000);setTimeout(loadFlip,15000)}
+async function flipRecalc(){FL=await post('/api/flipping/recalc',{flip:{capital:+$('sCap').value,capital_unit:$('sCapU').value,min_vol_ex:+$('sVol').value,min_units:+$('sUnits').value,capture_pct:+$('sCapt').value,slippage_pct:+$('sSlip').value,take_pct:+$('sTake').value,min_margin_pct:+$('sMin').value,fee_mult:+$('sMult').value,gold_value_ex_per10k:+$('sGv').value}});toast('Đã tính lại');loadFlip()}
+async function addWatch(){if(!$('wName').value||!$('wTgt').value)return toast('Nhập tên và giá');await post('/api/flipping/watch',{name:$('wName').value,target:+$('wTgt').value,unit:$('wUnit').value,dir:$('wDir').value});$('wName').value='';$('wTgt').value='';loadFlip()}
+const rate=n=>(FL.rates||[]).find(x=>x.name.toLowerCase()===String(n).toLowerCase());
+const baseEx=b=>b==='Div'?FL.div_ex:b==='Chaos'?FL.chaos_ex:1;const baseName=b=>({Ex:'Exalted Orb',Div:'Divine Orb',Chaos:'Chaos Orb'})[b];
+function calcPick(){const x=rate($('cItem').value),b=$('cBase').value,be=baseEx(b);document.querySelectorAll('.cBu').forEach(e=>e.textContent=b);if(!x){$('cNote').textContent='Không thấy item này trên Currency Exchange giờ này.';return}
+ const vw=(x.ex??x.ex_live)/be,lo=(x.lo_ex??x.ex)/be,hi=(x.hi_ex??x.ex)/be,k=(FL.config.capture_pct||35)/100;
+ $('cBuy').value=(lo<vw?vw*Math.pow(lo/vw,k):vw).toPrecision(5);$('cSell').value=(hi>vw?vw*Math.pow(hi/vw,k):vw).toPrecision(5);$('cG1').value=x.gold;const bb=rate(baseName(b));$('cG2').value=bb?bb.gold:(b==='Ex'?120:b==='Div'?800:160);
+ $('cNote').textContent=`Giá live giờ ${hr(FL.hour)}: TB ${nf(vw)} ${b}, thấp ${nf(lo)}, cao ${nf(hi)} ${b}/món · KL ${nf(x.vol_ex)} Ex/giờ. Gold/món: ${x.gold_src}. Giá mua/bán tự điền = bắt ${FL.config.capture_pct}% biên độ giờ quanh giá TB (chỉnh tay được).`;calc()}
+function toCalc(o){$('cItem').value=o.item;$('cBase').value=o.base;$('cCap').value=Math.round(o.cap*100)/100;$('cCapU').value='ex';calcPick();$('cBuy').value=(+o.buy).toPrecision(5);$('cSell').value=(+o.sell).toPrecision(5);calc();$('cItem').scrollIntoView({behavior:'smooth'})}
+function calc(){if(!FL||!FL.div_ex)return;const b=$('cBase').value,be=baseEx(b),cap=+$('cCap').value*($('cCapU').value==='div'?FL.div_ex:1),buy=+$('cBuy').value,sell=+$('cSell').value,g1=+$('cG1').value,g2=+$('cG2').value,slip=FL.config.slippage_pct||0,gv=FL.config.gold_value_ex_per10k||0;
+ if(!(buy>0&&sell>0&&cap>0)){$('cOut').innerHTML='';return}const qty=Math.floor(cap/be/buy),spent=qty*buy,got=qty*sell,gb=qty*g1,gs=got*g2,gold=gb+gs,gross=(got-spent)*be,capx=spent*be,net=gross-capx*slip/100-gold/1e4*gv;
+ $('cOut').innerHTML=`<div>Số lượng mua</div><div><b>${qty}</b> ${esc($('cItem').value)} (trả ${nf(spent)} ${b} ≈ ${nf(capx)} Ex)</div><div>Số lượng bán</div><div><b>${qty}</b> → nhận ${nf(got)} ${b}</div>
+ <div>Gold chân mua</div><div>${Math.round(gb).toLocaleString('vi-VN')} (${qty} × ${g1})</div><div>Gold chân bán</div><div>${Math.round(gs).toLocaleString('vi-VN')} (${nf(got)} × ${g2})</div><div><b>Tổng Gold cần</b></div><div><b class=warn>${Math.round(gold).toLocaleString('vi-VN')} Gold</b></div>
+ <div>Lời gộp</div><div>${nf(gross)} Ex · ${nf(gross/FL.div_ex,3)} Div · ${capx?(gross/capx*100).toFixed(2):0}%</div><div>Lời ròng <small>(trừ trượt giá ${slip}%${gv?', giá trị Gold':''})</small></div><div><b class="${net>=0?'ok':'bad'}">${nf(net)} Ex · ${nf(net/FL.div_ex,3)} Div · ${capx?(net/capx*100).toFixed(2):0}%</b></div>
+ <div><b>Ex lời / 10k Gold</b></div><div><b class=warn>${gold?(net/gold*1e4).toFixed(2):'—'}</b></div>`}
+async function saveFees(){const ov={...(FL.config.fee_overrides||{})};ov[$('cItem').value]=+$('cG1').value;ov[baseName($('cBase').value)]=+$('cG2').value;await post('/api/flipping/recalc',{flip:{fee_overrides:ov}});toast('Đã lưu Gold/món');loadFlip()}
+function swatch(st){const g=k=>{const l=st.find(x=>x.startsWith(k));return l?l.split(' ').slice(1):null};const c=a=>a?`rgba(${a[0]},${a[1]},${a[2]},${(a[3]??255)/255})`:'transparent';const fs=g('SetFontSize'),bg=g('SetBackgroundColor'),tx=g('SetTextColor'),bd=g('SetBorderColor'),snd=g('PlayAlertSound'),fx=g('PlayEffect'),mi=g('MinimapIcon');
+ return `<span style="display:inline-block;padding:2px 8px;background:${c(bg)};color:${tx?c(tx):'#fff'};border:2px solid ${c(bd)};font-weight:600;font-size:${fs?Math.round(fs[0]/3.2):12}px">Item mẫu</span> <small>🔊 ${snd?snd.join(' '):'—'} · beam ${fx?fx.join(' '):'—'} · icon ${mi?mi.join(' '):'—'}</small>`}
+async function loadTheme(){const t=await get('/api/filter/theme');$('fTheme').innerHTML=`<small>Nguồn: <b>${esc(t.source||'mặc định')}</b> · học được ${t.learned.length} theme</small><table>`+t.rows.map(r=>`<tr><td>${esc(r.tier)}<br><small>!${r.theme}</small></td><td>${swatch(r.style)}</td></tr>`).join('')+'</table>'}
+// ---- guide
+async function loadGuide(){const r=await get('/api/guide');GUIDE=r;const z=r.zone,s=r.session;
+ $('gNow').innerHTML=`<div>Zone</div><div><b>${esc(z.zone||'—')}</b></div><div>Loại</div><div>${esc(z.kind)}</div><div>Area level</div><div>${z.level??'—'}</div><div>Area id</div><div><small>${esc(z.area_id||'—')}</small></div><div>Map phiên này</div><div>${s.count} (xong ${s.count_done})</div>`+(r.unknown_zones.length?`<div>Zone chưa có data</div><div><small>${esc(r.unknown_zones.join(', '))}</small></div>`:'');
+ $('gHist').textContent=r.history.slice().reverse().map(h=>new Date(h.t*1000).toLocaleTimeString('vi-VN')+'  '+h.zone+'  ['+h.kind+(h.level?' '+h.level:'')+']').join('\n');
+ $('gRewards').innerHTML=r.data.acts.map(a=>{const rs=a.zones.flatMap(zz=>zz.rewards.map(x=>({...x,zone:zz.name})));if(!rs.length)return `<h4>${a.act} <small>${esc(a.region||'')} — chưa có dữ liệu</small></h4>`;const d=rs.filter(x=>r.done[x.id]).length;
+  return `<h4>${a.act} <small>${esc(a.region||'')} · ${d}/${rs.length}</small></h4>`+rs.map(x=>`<div class="chk ${r.done[x.id]?'done':''}" onclick="togg('${x.id}')"><input type="checkbox" ${r.done[x.id]?'checked':''}><span><b>${esc(x.zone)}</b>: ${esc(x.text)}</span></div>`).join('')}).join('')}
+async function togg(id){await post('/api/guide/toggle',{id});loadGuide()}
+async function simZone(){let l=$('simLine').value.trim();if(!l)return;if(!l.includes('] '))l='2026/12/12 00:00:00 1 abc [INFO Client 1] : '+l;await post('/api/zone/simulate',{line:l});loadGuide();load()}
+// ---- settings
+async function loadSettings(){const c=(await get('/api/config')).config;$('sLeague').value=c.league;$('sClient').value=c.client_txt;$('sFdir').value=c.filter_dir;$('sAuto').checked=c.auto_eval_on_copy;$('sFocus').checked=c.only_when_game_focused;$('sTimeout').value=c.overlay_timeout_s;
+ $('hkE').value=c.hotkeys.evaluate;$('hkG').value=c.hotkeys.guide;$('hkQ').value=c.hotkeys.equip;$('hkR').value=c.hotkeys.refresh;$('sAvoid').value=c.waystone_avoid.join('\n')}
+async function saveSettings(){await post('/api/config',{league:$('sLeague').value||'auto',client_txt:$('sClient').value,filter_dir:$('sFdir').value,auto_eval_on_copy:$('sAuto').checked,only_when_game_focused:$('sFocus').checked,overlay_timeout_s:+$('sTimeout').value,
+ hotkeys:{evaluate:$('hkE').value,guide:$('hkG').value,equip:$('hkQ').value,refresh:$('hkR').value},waystone_avoid:$('sAvoid').value.split('\n').map(x=>x.trim()).filter(Boolean)});toast('Đã lưu')}
+load();setInterval(()=>{if($('home').classList.contains('on'))load()},4000);
+</script>
+</body>
+</html>

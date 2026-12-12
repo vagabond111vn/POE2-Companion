@@ -1,0 +1,36 @@
+# PoE2 Companion
+
+Overlay soi đồ theo build + loot filter giá động + zone guide cho **Path of Exile 2** (ToS-safe: không đọc memory, không gửi phím/chuột vào game, không quét màn hình — chỉ đọc clipboard sau khi bạn bấm Ctrl+C, tail `Client.txt`, ghi file `.filter`, gọi API công khai).
+
+## Cài đặt
+1. Cần Python 3.10+ (Windows). Clone / tải repo về, ví dụ `C:\PoE2Companion`.
+2. Chạy `Setup.bat` (tạo `venv` + cài `requirements.txt`).
+3. Mở `PoE2Companion.vbs` (chạy ẩn, có tray icon). Dashboard: <http://127.0.0.1:7920>.
+
+## Hotkeys
+| Phím | Việc |
+|---|---|
+| Ctrl+C trên item | auto soi (khi cửa sổ PoE2 đang focus) |
+| Ctrl+Alt+D | soi item đang có trong clipboard |
+| Ctrl+Alt+Z | bật/tắt Zone Guide HUD |
+| Ctrl+Alt+E | lưu món vừa soi làm "đồ đang mặc" |
+| Ctrl+Alt+R | cập nhật giá + loot filter ngay |
+| Esc / click | đóng popup |
+
+## Tự cập nhật code (GitHub)
+* 15 giây sau khi mở và mỗi 6 giờ app đọc `version.json` trên nhánh `main` của repo (`update_repo` trong `user/config.json`, mặc định `vagabond111vn/POE2-Companion`).
+* Có bản mới → banner trên Dashboard + thông báo tray (**Cập nhật & Khởi động lại**). Bật `auto_apply_update` để app tự cập nhật (không làm khi đang focus game).
+* **git mode** (nếu `.git` + `git` có sẵn): `git fetch` → `git merge --ff-only`. **zip mode** (cài thường): GitHub API + zipball.
+* Repo **private**: tạo fine-grained token (quyền *Contents: Read-only*) rồi dán vào Dashboard → Cập nhật ứng dụng → Token (lưu ở `user/config.json`, không bao giờ lên GitHub).
+* Trước mỗi lần cập nhật: backup `app/ data/ launcher` vào `user/backups/update_<time>/` (giữ 5 bản). Chỉ ghi đè `app/`, `data/`, `assets/`, `version.json`, `requirements.txt`, launcher; **`user/` (config, state, cache, log) không bao giờ bị đụng**. File trong `data/` bạn đã tự sửa (vd `zones.json`) được giữ, bản mới lưu cạnh dạng `.upstream`.
+* `requirements.txt` đổi → tự `pip install -r`. Xong app tự khởi động lại qua `PoE2Companion.vbs`.
+* API: `GET /api/update/status`, `POST /api/update/check`, `POST /api/update/apply`, `POST /api/update/config`.
+
+## Tự cập nhật dữ liệu (nền)
+* **League**: dò league mới (GGG trade2 + poe.ninja) khi mở và mỗi 6 giờ; `league = "auto"` tự theo league mới, league cố định đã kết thúc sẽ tự chuyển về auto.
+* **Giá** Currency/Unique mỗi 30 phút; **loot filter** chỉ tạo lại khi giá đổi đáng kể (đổi tier / Divine ±10% / league đổi) hoặc đủ `filter_interval_min`.
+* **Gold fee** Currency Exchange làm mới từ poe2db mỗi 24 giờ (lỗi mạng thì giữ dữ liệu cũ), lưu ở `user/cache/gold_fees.json`.
+* Dashboard → Tổng quan hiện thời điểm cập nhật cuối của giá / league / filter / gold fee.
+
+## Dữ liệu người dùng (không lên Git)
+`user/config.json`, `user/state.json`, `user/cache/`, `user/logs/`, `user/backups/`, `venv/`.
