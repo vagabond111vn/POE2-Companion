@@ -180,7 +180,7 @@ class App:
         return pc.snapshot()
 
     def evaluate_clipboard(self, force=False):
-        """Called on main thread. Reads the clipboard ONCE (user already pressed Ctrl+C)."""
+        """Called on main thread. Reads the clipboard ONCE (item text was copied by Ctrl+C, sent by the Ctrl+D hotkey)."""
         try:
             text = self.root.clipboard_get()
         except Exception:
@@ -189,7 +189,7 @@ class App:
         if not looks_like_item(text):
             if force and self.popup:
                 self.popup.show_message("Clipboard không phải item PoE 2",
-                                        ["Rê chuột vào item trong game rồi bấm Ctrl+C — popup giá sẽ tự hiện."], 5)
+                                        ["Rê chuột vào item trong game rồi bấm Ctrl+D — popup giá sẽ tự hiện."], 5)
             return
         threading.Thread(target=self.evaluate_text, args=(text,), daemon=True).start()
 
@@ -293,7 +293,7 @@ class App:
     # ------------------------------------------------------------------ hotkeys / clipboard
     def on_hotkey(self, name):  # hotkey thread
         if name == "evaluate":
-            self.ui(self.evaluate_clipboard, True)
+            self.price_check_hotkey()
         elif name == "guide":
             self.ui(self.hud.toggle)
         elif name == "equip":
@@ -303,6 +303,28 @@ class App:
             self.refresh_prices(True)
         elif name == "esc":
             self.ui(self.popup.hide)
+
+    def price_check_hotkey(self):
+        """Ctrl+D while PoE 2 is focused: remember the clipboard, send Ctrl+C to the game, wait for the item text
+        (up to ~400 ms), then show the price-check popup. Runs on the hotkey thread."""
+        try:
+            if not winutil.game_focused():
+                return
+            if time.time() - getattr(self, "_pc_last", 0) < 0.35:
+                return          # key repeat / double tap
+            self._pc_last = time.time()
+            seq0 = winutil.clipboard_seq()
+            if not winutil.send_copy():
+                log.info("Ctrl+D: bỏ qua (đang giữ Alt/Shift/Win)")
+                return
+            deadline = time.time() + 0.4
+            while time.time() < deadline and winutil.clipboard_seq() == seq0:
+                time.sleep(0.02)
+            changed = winutil.clipboard_seq() != seq0
+            log.info("Ctrl+D: đã gửi Ctrl+C, clipboard %s", "đã đổi" if changed else "không đổi (không có item dưới chuột?)")
+            self.ui(self.evaluate_clipboard, True)
+        except Exception as e:
+            log.exception("Ctrl+D price check: %s", e)
 
     def _prewarm_trade(self):
         """Download GGG trade2 stat/static data (cached 7 days) so the first Ctrl+C is instant."""
@@ -330,6 +352,9 @@ class App:
     def _poll_focus(self):
         try:
             focused = winutil.game_focused()
+            if self.hotkeys:
+                # price-check hotkey (Ctrl+D) exists only while PoE 2 is in front; elsewhere Ctrl+D stays untouched
+                self.hotkeys.set_eval(focused or not self.store.config.get("only_when_game_focused", True))
             if self.hud:
                 self.hud.set_focus_visible(focused)
             if not focused and self.popup and self.popup.win:
@@ -374,7 +399,7 @@ class App:
             M(lambda item: "⬆ Cập nhật lên v%s & khởi động lại" % (self.updater.info.get("latest") or "?"),
               lambda: self.updater.apply(), visible=lambda item: bool(self.updater.info.get("available"))),
             M("Kiểm tra bản cập nhật", lambda: threading.Thread(target=self.updater.check, daemon=True).start()),
-            M("Tự soi giá khi Ctrl+C", lambda: self.store.update_config({"auto_eval_on_copy": not self.store.config.get("auto_eval_on_copy")}),
+            M("Tự soi giá khi Ctrl+C (không dùng Ctrl+D)", lambda: self.store.update_config({"auto_eval_on_copy": not self.store.config.get("auto_eval_on_copy")}),
               checked=lambda item: bool(self.store.config.get("auto_eval_on_copy"))),
             pystray.Menu.SEPARATOR,
             M("Thoát", lambda: self.ui(self.quit)),

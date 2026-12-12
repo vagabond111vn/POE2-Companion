@@ -42,6 +42,10 @@ class HotkeyThread(threading.Thread):
         self.ids = {}
         self.ready = threading.Event()
         self.failed = []
+        self.eval_id = None
+        self.eval_combo = None
+        self.eval_registered = False
+        self.eval_warned = False
 
     def run(self):
         if not IS_WIN:
@@ -49,9 +53,14 @@ class HotkeyThread(threading.Thread):
         self.tid = kernel32.GetCurrentThreadId()
         for i, (name, combo) in enumerate(self.hotkeys.items(), start=1):
             if not (combo or "").strip():
-                continue   # disabled (e.g. "evaluate": Ctrl+C itself is never registered, PoE 2 must always receive it)
+                continue   # disabled
             try:
                 mods, vk = parse_hotkey(combo)
+                if name == "evaluate":
+                    # v1.3.2: the price-check hotkey (Ctrl+D) is registered ONLY while PoE 2 is the foreground window,
+                    # so Chrome / VS Code / other apps keep their own Ctrl+D. Registration happens in the message loop below.
+                    self.eval_id, self.eval_combo = i, (mods, vk)
+                    continue
                 if user32.RegisterHotKey(None, i, mods | MOD_NOREPEAT, vk):
                     self.ids[i] = name
                 else:
@@ -77,6 +86,21 @@ class HotkeyThread(threading.Thread):
                 else:
                     user32.UnregisterHotKey(None, 99)
                     self.ids.pop(99, None)
+            elif msg.message == WM_APP + 3:  # register / unregister the game-only price-check hotkey
+                if self.eval_id is not None:
+                    if msg.wParam and not self.eval_registered:
+                        mods, vk = self.eval_combo
+                        if user32.RegisterHotKey(None, self.eval_id, mods | MOD_NOREPEAT, vk):
+                            self.ids[self.eval_id] = "evaluate"
+                            self.eval_registered = True
+                        elif not self.eval_warned:
+                            self.eval_warned = True
+                            log.warning("Không đăng ký được hotkey soi giá %s — app khác đang giữ phím này?",
+                                        self.hotkeys.get("evaluate"))
+                    elif not msg.wParam and self.eval_registered:
+                        user32.UnregisterHotKey(None, self.eval_id)
+                        self.ids.pop(self.eval_id, None)
+                        self.eval_registered = False
             elif msg.message == WM_APP + 2:
                 break
         for i in list(self.ids):
@@ -85,6 +109,11 @@ class HotkeyThread(threading.Thread):
     def set_esc(self, on):
         if IS_WIN and self.tid:
             user32.PostThreadMessageW(self.tid, WM_APP + 1, 1 if on else 0, 0)
+
+    def set_eval(self, on):
+        """Register (on=True) or release the price-check hotkey. Called by the focus poll."""
+        if IS_WIN and self.tid and self.eval_id is not None and bool(on) != self.eval_registered:
+            user32.PostThreadMessageW(self.tid, WM_APP + 3, 1 if on else 0, 0)
 
     def stop(self):
         if IS_WIN and self.tid:
@@ -142,3 +171,64 @@ def single_instance(name="PoE2Companion_SingleInstance"):
     global _mutex
     _mutex = kernel32.CreateMutexW(None, False, name)
     return kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
+
+
+# ------------------------------------------------------------------ v1.3.2: send Ctrl+C to the game (price check on Ctrl+D)
+VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_C, VK_D = 0x10, 0x11, 0x12, 0x5B, 0x5C, 0x43, 0x44
+KEYEVENTF_KEYUP = 0x0002
+INPUT_KEYBOARD = 1
+INJECT_TAG = 0x50324343   # marks our own injected events
+
+
+def _key_down(vk):
+    return bool(user32.GetAsyncKeyState(vk) & 0x8000)
+
+
+def send_copy():
+    """Press Ctrl+C for the user (PoE 2 copies the hovered item). Only keys that are NOT physically held are
+    pressed/released by us, so a Ctrl the user is still holding is never released ("stuck Ctrl").
+    Returns False if Alt / Win / Shift are held (would turn Ctrl+C into another shortcut)."""
+    if not IS_WIN:
+        return False
+    if _key_down(VK_MENU) or _key_down(VK_LWIN) or _key_down(VK_RWIN) or _key_down(VK_SHIFT):
+        return False
+    ULONG_PTR = ctypes.c_size_t
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
+
+    class _U(ctypes.Union):
+        _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT), ("hi", HARDWAREINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _anonymous_ = ("u",)
+        _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+    def ev(vk, up=False):
+        i = INPUT()
+        i.type = INPUT_KEYBOARD
+        i.ki = KEYBDINPUT(vk, user32.MapVirtualKeyW(vk, 0), KEYEVENTF_KEYUP if up else 0, 0, INJECT_TAG)
+        return i
+
+    seq = []
+    if _key_down(VK_D):
+        seq.append(ev(VK_D, True))          # the hotkey swallowed D's key-down; release it so the game never sees Ctrl+D
+    ctrl_held = _key_down(VK_CONTROL)
+    if not ctrl_held:
+        seq.append(ev(VK_CONTROL))
+    seq += [ev(VK_C), ev(VK_C, True)]
+    if not ctrl_held:
+        seq.append(ev(VK_CONTROL, True))
+    arr = (INPUT * len(seq))(*seq)
+    sent = user32.SendInput(len(seq), arr, ctypes.sizeof(INPUT))
+    if sent != len(seq):
+        log.warning("SendInput Ctrl+C: chỉ gửi được %s/%s sự kiện", sent, len(seq))
+    return sent == len(seq)

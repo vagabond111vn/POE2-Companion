@@ -1,6 +1,6 @@
 # PoE2 Companion
 
-Overlay soi giá (kiểu Exiled Exchange 2) + loot filter giá động + zone guide cho **Path of Exile 2** (ToS-safe: không đọc memory, không gửi phím/chuột vào game, không quét màn hình — chỉ đọc clipboard sau khi bạn bấm Ctrl+C, tail `Client.txt`, ghi file `.filter`, gọi API công khai).
+Overlay soi giá (kiểu Exiled Exchange 2) + loot filter giá động + zone guide cho **Path of Exile 2** (ToS-safe: không đọc memory, không gửi chuột vào game; chỉ gửi Ctrl+C khi bạn bấm Ctrl+D để soi giá, không quét màn hình — chỉ đọc clipboard sau khi bạn bấm Ctrl+C, tail `Client.txt`, ghi file `.filter`, gọi API công khai).
 
 ## Cài đặt
 1. Cần Python 3.10+ (Windows). Clone / tải repo về, ví dụ `C:\PoE2Companion`.
@@ -10,14 +10,14 @@ Overlay soi giá (kiểu Exiled Exchange 2) + loot filter giá động + zone gu
 ## Hotkeys
 | Phím | Việc |
 |---|---|
-| **Ctrl+C** trên item | soi giá tự động (khi cửa sổ PoE2 đang focus) — không chặn phím, không cần Ctrl+Alt+C / Ctrl+Alt+D |
+| **Ctrl+D** trên item | soi giá (chỉ khi cửa sổ PoE2 đang focus): app gửi Ctrl+C để copy item rồi hiện popup. Ngoài game Ctrl+D không bị chiếm |
 | Ctrl+Alt+Z | bật/tắt Zone Guide HUD |
 | Ctrl+Alt+E | lưu món vừa soi làm "đồ đang mặc" |
 | Ctrl+Alt+R | cập nhật giá + loot filter ngay |
 | Esc / click | đóng popup |
 
 ## Popup soi giá (v1.3)
-Rê chuột vào item → **Ctrl+C**: popup tối giản hiện ngay giá bulk (poe.ninja) rồi tự cập nhật giá **live trade2**:
+Rê chuột vào item → **Ctrl+D**: popup tối giản hiện ngay giá bulk (poe.ninja) rồi tự cập nhật giá **live trade2**:
 * Giá lớn theo Ex + Div, dải giá, số listing đang bán, nguồn (Live Trade2 / poe.ninja / Tham khảo).
 * Bảng listing live (giá · iLvl/trạng thái · đăng cách đây · ⚡ Mua ngay / Whisper), mỗi tài khoản 1 dòng.
 * Rare/Magic/Unique: tick mod để lọc (map sang `/api/trade2/data/stats`, min = 80% roll), Corrupted / iLvl / Base; tự tìm lại sau ~1.5 giây hoặc bấm **Tìm theo mod**.

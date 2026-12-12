@@ -60,7 +60,7 @@ td img{width:22px;height:22px;vertical-align:middle;margin-right:6px}
   <div class="card"><h3>Trạng thái</h3><div class="kv" id="status"></div>
    <div class="row"><button class="b" onclick="post('/api/overlay/guide')">Bật/tắt Zone HUD</button><button class="b" onclick="refreshPrices(true)">Cập nhật giá + filter</button><button class="b" onclick="post('/api/datasync/run').then(()=>{toast('Đang đồng bộ league / giá / filter / gold fee…');setTimeout(load,6000)})">Đồng bộ dữ liệu ngay</button></div></div>
   <div class="card"><h3>Hotkeys</h3><div class="kv" id="hk"></div>
-   <p><small><b>Soi giá: rê chuột vào item trong game → bấm <kbd>Ctrl+C</kbd></b> — popup giá (giống Exiled Exchange 2) tự hiện. Không cần Ctrl+Alt+C / Ctrl+Alt+D; app không chặn phím và không gửi phím nào vào game.</small></p></div>
+   <p><small><b>Soi giá: rê chuột vào item trong game → bấm <kbd>Ctrl+D</kbd></b> — app tự gửi Ctrl+C để copy item rồi hiện popup giá (giống Exiled Exchange 2). Phím Ctrl+D chỉ được bắt khi cửa sổ PoE 2 đang focus, các app khác (Chrome, VS Code…) vẫn dùng Ctrl+D như bình thường.</small></p></div>
   <div class="card"><h3>Lần soi gần nhất</h3><div id="lastEval" class="mut">Chưa có.</div></div>
  </div>
  <div class="card" style="margin-top:16px"><h3>Log</h3><div class="logs" id="logs"></div></div>
@@ -170,10 +170,10 @@ td img{width:22px;height:22px;vertical-align:middle;margin-right:6px}
    <div>League</div><div><input id="sLeague" size="30"> <small>"auto" = league mới nhất trên poe.ninja (tự fallback nếu chưa có giá)</small></div>
    <div>Client.txt</div><div><input id="sClient" size="70"> <small>trống = tự dò</small></div>
    <div>Thư mục filter</div><div><input id="sFdir" size="70"> <small>trống = Documents\My Games\Path of Exile 2</small></div>
-   <div>Tự soi giá khi Ctrl+C item</div><div><input type="checkbox" id="sAuto"></div>
+   <div>Tự soi giá khi Ctrl+C item (cũ, thường tắt)</div><div><input type="checkbox" id="sAuto"></div>
    <div>Chỉ auto-soi khi PoE2 đang focus</div><div><input type="checkbox" id="sFocus"></div>
    <div>Overlay tự tắt sau (giây)</div><div><input id="sTimeout" type="number" style="width:80px"></div>
-   <div>Hotkeys (cần khởi động lại app)</div><div>Soi giá <b>Ctrl+C</b> (cố định, tự động) · Guide <input id="hkG" size="12"> Lưu đồ mặc <input id="hkQ" size="12"> Refresh <input id="hkR" size="12"></div>
+   <div>Hotkeys (cần khởi động lại app)</div><div>Soi giá <input id="hkE" size="10"> (chỉ khi PoE 2 focus) · Guide <input id="hkG" size="12"> Lưu đồ mặc <input id="hkQ" size="12"> Refresh <input id="hkR" size="12"></div>
    <div>Mod Waystone cần tránh (mỗi dòng 1 cụm, # = số)</div><div><textarea id="sAvoid" style="min-height:120px"></textarea></div>
   </div>
   <div class="row"><button class="b p" onclick="saveSettings()">Lưu</button><button class="b" onclick="if(confirm('Thoát app?'))post('/api/quit')">Thoát app</button></div>
@@ -228,8 +228,8 @@ async function load(){
  <div>Client.txt</div><div>${esc(s.client_txt||'không tìm thấy')} <small>(${esc(s.watcher)})</small></div>
  <div>Zone</div><div>${esc(s.zone.zone||'—')} <small>${esc(s.zone.kind)} ${s.zone.level?'· lvl '+s.zone.level:''}</small></div>
  <div>Phiên map</div><div>${s.session.count} map</div><div>Profile</div><div>${esc(s.profile)}</div>
- <div>Soi giá khi Ctrl+C</div><div>${s.auto_eval?'<span class=ok>Bật</span>':'Tắt'}</div><div>Zone HUD</div><div>${s.guide_visible?'<span class=ok>Hiện</span>':'Ẩn'}</div>`;
- const hk=s.hotkeys;$('hk').innerHTML=`<div>Soi giá item</div><div><b>Ctrl+C</b> trên item (tự động)</div><div>Bật/tắt Zone HUD</div><div><b>${hk.guide}</b></div><div>Lưu đồ đang mặc</div><div><b>${hk.equip}</b></div><div>Cập nhật giá + filter</div><div><b>${hk.refresh}</b></div><div>Đóng popup</div><div><b>Esc</b> (hoặc click)</div>`+(s.hotkeys_failed.length?`<div class=bad>Lỗi đăng ký</div><div class=bad>${s.hotkeys_failed.join(', ')}</div>`:'');
+ <div>Tự soi khi Ctrl+C (cũ)</div><div>${s.auto_eval?'<span class=ok>Bật</span>':'Tắt'}</div><div>Zone HUD</div><div>${s.guide_visible?'<span class=ok>Hiện</span>':'Ẩn'}</div>`;
+ const hk=s.hotkeys;$('hk').innerHTML=`<div>Soi giá item</div><div><b>${hk.evaluate||'Ctrl+D'}</b> trên item (chỉ khi PoE 2 focus)</div><div>Bật/tắt Zone HUD</div><div><b>${hk.guide}</b></div><div>Lưu đồ đang mặc</div><div><b>${hk.equip}</b></div><div>Cập nhật giá + filter</div><div><b>${hk.refresh}</b></div><div>Đóng popup</div><div><b>Esc</b> (hoặc click)</div>`+(s.hotkeys_failed.length?`<div class=bad>Lỗi đăng ký</div><div class=bad>${s.hotkeys_failed.join(', ')}</div>`:'');
  $('hkEquip').textContent=hk.equip;$('lastEval').innerHTML=evalHtml(s.last_eval);
  $('logs').textContent=s.logs.join('\n');$('logs').scrollTop=1e9;
  $('equipped').innerHTML=Object.entries(s.equipped||{}).map(([k,v])=>`<div><b>${esc(k)}</b>: ${esc(v.name)} — ${Math.round(v.score)} điểm</div>`).join('')||'<span class=mut>Chưa lưu món nào.</span>';
@@ -321,10 +321,10 @@ async function loadGuide(){const r=await get('/api/guide');GUIDE=r;const z=r.zon
 async function togg(id){await post('/api/guide/toggle',{id});loadGuide()}
 async function simZone(){let l=$('simLine').value.trim();if(!l)return;if(!l.includes('] '))l='2026/12/12 00:00:00 1 abc [INFO Client 1] : '+l;await post('/api/zone/simulate',{line:l});loadGuide();load()}
 // ---- settings
-async function loadSettings(){const c=(await get('/api/config')).config;$('sLeague').value=c.league;$('sClient').value=c.client_txt;$('sFdir').value=c.filter_dir;$('sAuto').checked=c.auto_eval_on_copy;$('sFocus').checked=c.only_when_game_focused;$('sTimeout').value=c.overlay_timeout_s;
+async function loadSettings(){const c=(await get('/api/config')).config;$('sLeague').value=c.league;$('sClient').value=c.client_txt;$('sFdir').value=c.filter_dir;$('sAuto').checked=c.auto_eval_on_copy;$('hkE').value=c.hotkeys.evaluate||'Ctrl+D';$('sFocus').checked=c.only_when_game_focused;$('sTimeout').value=c.overlay_timeout_s;
  $('hkG').value=c.hotkeys.guide;$('hkQ').value=c.hotkeys.equip;$('hkR').value=c.hotkeys.refresh;$('sAvoid').value=c.waystone_avoid.join('\n')}
 async function saveSettings(){await post('/api/config',{league:$('sLeague').value||'auto',client_txt:$('sClient').value,filter_dir:$('sFdir').value,auto_eval_on_copy:$('sAuto').checked,only_when_game_focused:$('sFocus').checked,overlay_timeout_s:+$('sTimeout').value,
- hotkeys:{evaluate:'',guide:$('hkG').value,equip:$('hkQ').value,refresh:$('hkR').value},waystone_avoid:$('sAvoid').value.split('\n').map(x=>x.trim()).filter(Boolean)});toast('Đã lưu')}
+ hotkeys:{evaluate:($('hkE').value||'Ctrl+D'),guide:$('hkG').value,equip:$('hkQ').value,refresh:$('hkR').value},waystone_avoid:$('sAvoid').value.split('\n').map(x=>x.trim()).filter(Boolean)});toast('Đã lưu')}
 load();setInterval(()=>{if($('home').classList.contains('on'))load()},4000);
 </script>
 </body>

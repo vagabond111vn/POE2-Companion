@@ -286,7 +286,7 @@ class EvalPopup:
             self._build_mods(self.mods_slot)
         self.actions = tk.Frame(body, bg=BG)
         self.actions.pack(fill="x", pady=(9, 0))
-        self._lbl(body, "Ctrl+C trên item để soi giá  ·  rê chuột ra / Esc / click ngoài để đóng", fg="#5b6573", size=8,
+        self._lbl(body, "Ctrl+D trên item để soi giá  ·  rê chuột ra / Esc / click ngoài để đóng", fg="#5b6573", size=8,
                   anchor="w").pack(fill="x", pady=(7, 0))
         self._render_all()
         self._place(w)
