@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "released_at": "2026-12-12",
   "min_python": "3.10",
-  "notes": "Tự cập nhật code qua GitHub (git / zip, repo private + token), tự dò league, đồng bộ giá/filter/gold fee nền, mẹo tìm boss & layout toàn bộ Act 1-4, chấm đồ theo level cho Cyclone 2H Phys/Lightning, giá Unique live trade2."
+  "notes": "Soi giá bằng Ctrl+C (không cần Ctrl+Alt+C/D), popup kiểu Exiled Exchange 2 thiết kế lại: giá Ex/Div lớn, bảng listing live trade2, lọc theo mod (checkbox), Mở Trade, Làm mới; bỏ phần chấm điểm build khỏi popup."
 }

@@ -1,6 +1,6 @@
 # PoE2 Companion
 
-Overlay soi đồ theo build + loot filter giá động + zone guide cho **Path of Exile 2** (ToS-safe: không đọc memory, không gửi phím/chuột vào game, không quét màn hình — chỉ đọc clipboard sau khi bạn bấm Ctrl+C, tail `Client.txt`, ghi file `.filter`, gọi API công khai).
+Overlay soi giá (kiểu Exiled Exchange 2) + loot filter giá động + zone guide cho **Path of Exile 2** (ToS-safe: không đọc memory, không gửi phím/chuột vào game, không quét màn hình — chỉ đọc clipboard sau khi bạn bấm Ctrl+C, tail `Client.txt`, ghi file `.filter`, gọi API công khai).
 
 ## Cài đặt
 1. Cần Python 3.10+ (Windows). Clone / tải repo về, ví dụ `C:\PoE2Companion`.
@@ -10,12 +10,20 @@ Overlay soi đồ theo build + loot filter giá động + zone guide cho **Path 
 ## Hotkeys
 | Phím | Việc |
 |---|---|
-| Ctrl+C trên item | auto soi (khi cửa sổ PoE2 đang focus) |
-| Ctrl+Alt+D | soi item đang có trong clipboard |
+| **Ctrl+C** trên item | soi giá tự động (khi cửa sổ PoE2 đang focus) — không chặn phím, không cần Ctrl+Alt+C / Ctrl+Alt+D |
 | Ctrl+Alt+Z | bật/tắt Zone Guide HUD |
 | Ctrl+Alt+E | lưu món vừa soi làm "đồ đang mặc" |
 | Ctrl+Alt+R | cập nhật giá + loot filter ngay |
 | Esc / click | đóng popup |
+
+## Popup soi giá (v1.3)
+Rê chuột vào item → **Ctrl+C**: popup tối giản hiện ngay giá bulk (poe.ninja) rồi tự cập nhật giá **live trade2**:
+* Giá lớn theo Ex + Div, dải giá, số listing đang bán, nguồn (Live Trade2 / poe.ninja / Tham khảo).
+* Bảng listing live (giá · iLvl/trạng thái · đăng cách đây · ⚡ Mua ngay / Whisper), mỗi tài khoản 1 dòng.
+* Rare/Magic/Unique: tick mod để lọc (map sang `/api/trade2/data/stats`, min = 80% roll), Corrupted / iLvl / Base; tự tìm lại sau ~1.5 giây hoặc bấm **Tìm theo mod**.
+* Currency / Runes / Soul Cores...: giá 1 cái + giá cả stack + listing từ trade2 exchange.
+* **Mở Trade ↗** mở đúng trang tìm kiếm trên trade2, **Làm mới** bỏ qua cache.
+* Tự đóng: rê chuột ra >90px khỏi item (trừ khi đang trong popup), click ngoài, Esc hoặc rời cửa sổ PoE 2.
 
 ## Tự cập nhật code (GitHub)
 * 15 giây sau khi mở và mỗi 6 giờ app đọc `version.json` trên nhánh `main` của repo (`update_repo` trong `user/config.json`, mặc định `vagabond111vn/POE2-Companion`).

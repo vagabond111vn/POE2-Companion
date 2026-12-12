@@ -12,7 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 APP_VERSION = VERSION
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
@@ -83,14 +83,15 @@ DEFAULT_CONFIG = {
     "price_interval_min": 30,
     "auto_eval_on_copy": True,        # evaluate automatically after Ctrl+C on an item
     "only_when_game_focused": True,   # auto-eval only when PoE2 window is focused
-    "overlay_timeout_s": 14,
+    "overlay_timeout_s": 25,
     "live_trade": True,               # Unique price-check on pathofexile.com trade2 after Ctrl+C (async, cached 20 min)
     "unique_ref_league": "auto",      # previous league used as price reference while the new league has no unique data
     "guide_visible": True,
     "guide_collapsed": False,
     "guide_pos": [None, None],
     "guide_width": 380,
-    "hotkeys": {"evaluate": "Ctrl+Alt+D", "guide": "Ctrl+Alt+Z", "equip": "Ctrl+Alt+E", "refresh": "Ctrl+Alt+R"},
+    # price check = plain Ctrl+C (clipboard watcher, never intercepted); "evaluate" is intentionally empty = no hotkey
+    "hotkeys": {"evaluate": "", "guide": "Ctrl+Alt+Z", "equip": "Ctrl+Alt+E", "refresh": "Ctrl+Alt+R"},
     "thresholds": {"divine_tier_div": 1.0, "high_ex": 25, "mid_ex": 4, "sell_ex": 3},
     "filter_waystone_min_tier": 15,
     "filter_min_trades": 3,
@@ -138,6 +139,7 @@ class Store:
             # make sure presets exist even after user edits
             for k, v in PRESET_PROFILES.items():
                 self.config["profiles"].setdefault(k, copy.deepcopy(v))
+            self._migrate()
         except FileNotFoundError:
             pass
         except Exception as e:
@@ -150,6 +152,19 @@ class Store:
         except Exception as e:
             log.warning("state.json lỗi: %s", e)
         self.save_config()
+
+    def _migrate(self):
+        """v1.3.0: price check is triggered by plain Ctrl+C only (no Ctrl+Alt+C / Ctrl+Alt+D hotkey needed)."""
+        c = self.config
+        if c.get("cfg_migrated") != "1.3.0":
+            hk = c.setdefault("hotkeys", {})
+            if (hk.get("evaluate") or "") in ("", "Ctrl+Alt+D", "Ctrl+Alt+C"):
+                hk["evaluate"] = ""
+            c["auto_eval_on_copy"] = True
+            if c.get("overlay_timeout_s") in (None, 14):
+                c["overlay_timeout_s"] = 25
+            c["cfg_migrated"] = "1.3.0"
+            log.info("Config migrate -> 1.3.0 (Ctrl+C price check, hotkey Soi do tat)")
 
     def save_config(self):
         with _lock:

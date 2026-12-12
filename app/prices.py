@@ -1,5 +1,5 @@
 """Live market prices for PoE 2 from poe.ninja (exchange) + poe2scout (currency & uniques), cached locally."""
-import json, os, time, threading, urllib.request, urllib.parse, urllib.error, statistics
+import json, os, re, time, threading, urllib.request, urllib.parse, urllib.error, statistics
 from common import CACHE_DIR, USER_AGENT, log
 
 SCOUT = "https://api.poe2scout.com"
@@ -27,6 +27,8 @@ NINJA_UNIQ = {"UniqueWeapons": "weapon", "UniqueArmours": "armour", "UniqueAcces
               "UniqueFlasks": "flask", "UniqueCharms": "charm", "UniqueJewels": "jewel",
               "UniqueTablets": "tablet", "UniqueSanctumRelics": "sanctum"}
 REF_PATH = os.path.join(CACHE_DIR, "unique_ref.json")      # previous-league snapshot (prices in Divine)
+STATS_PATH = os.path.join(CACHE_DIR, "trade2_stats.json")       # GGG /api/trade2/data/stats (mod filters), refreshed every 7 days
+STATIC_PATH = os.path.join(CACHE_DIR, "trade2_static.json")     # GGG /api/trade2/data/static (currency exchange ids)
 LIVE_PATH = os.path.join(CACHE_DIR, "unique_live.json")    # live trade2 price-check cache
 TRADE = "https://www.pathofexile.com/api/trade2"
 TRADE_WEB = "https://www.pathofexile.com/trade2/search/poe2/"
@@ -65,6 +67,8 @@ class PriceBook:
                      "uniques": {}, "uniq2": {}, "sources": [], "warning": "", "fallback_from": None}
         self.live = {}            # "name|base|c" -> live trade2 price-check result
         self.live_lock = threading.Lock()
+        self.live_q = {}          # price-check popup cache (query key -> result)
+        self._stats_lock = threading.Lock()
         self._trade_lock = threading.Lock()
         self._trade_next = 0.0    # earliest time of next trade2 request (rate limit)
         self._trade_block = 0.0   # 429 back-off deadline
@@ -573,6 +577,223 @@ class PriceBook:
         return {"low": p[0], "est": statistics.median(p[:min(5, len(p))]), "med": statistics.median(top), "high": top[-1],
                 "n": len(p), "dropped": dropped, "prices": [round(x, 2) for x in top]}
 
+    # ------------------------------------------------------------ trade2 helpers (v1.3: listings, stats, exchange)
+    @staticmethod
+    def parse_age(ts):
+        """ISO timestamp -> (relative age string like '5m' / '2h' / '3d', epoch seconds)."""
+        try:
+            import datetime as _dt
+            s = str(ts).replace("Z", "+00:00")
+            t = _dt.datetime.fromisoformat(s).timestamp()
+        except Exception:
+            return "?", 0
+        d = max(0, time.time() - t)
+        if d < 60:
+            return "<1m", t
+        if d < 3600:
+            return "%dm" % (d // 60), t
+        if d < 86400:
+            return "%dh" % (d // 3600), t
+        if d < 86400 * 14:
+            return "%dd" % (d // 86400), t
+        if d < 86400 * 60:
+            return "%dw" % (d // (86400 * 7)), t
+        return "%dmo" % (d // (86400 * 30)), t
+
+    def _mk_listing(self, r, status):
+        li = r.get("listing") or {}
+        it = r.get("item") or {}
+        pr = li.get("price") or {}
+        ex = self._listing_ex(pr)
+        age, ts = self.parse_age(li.get("indexed"))
+        acc = li.get("account") or {}
+        try:
+            amt = float(pr.get("amount") or 0)
+        except Exception:
+            amt = 0
+        return {"price_amount": amt, "price_currency": pr.get("currency") or "?", "price_ex": ex, "indexed": age,
+                "indexed_ts": ts, "ilvl": it.get("ilvl"), "corrupted": bool(it.get("corrupted")),
+                "instant": bool(status == "securable" or "fee" in li), "account": acc.get("name") or "",
+                "online": bool(acc.get("online")), "whisper": li.get("whisper") or ""}
+
+    def trade_search(self, league, body, statuses=("securable", "available"), want=8, stop_at=3):
+        """Run a trade2 item search (cheapest first) and return deduplicated listings (one per account) + stats."""
+        enc = urllib.parse.quote(league)
+        best = None
+        for status in statuses:
+            body["query"]["status"] = {"option": status}
+            s = self._trade_http("/search/poe2/" + enc, body)
+            total = int(s.get("total") or 0)
+            res = {"status": status, "total": total, "n": 0, "listings": [],
+                   "url": TRADE_WEB + enc + "/" + str(s.get("id"))}
+            ids = (s.get("result") or [])[:10]
+            if ids:
+                f = self._trade_http("/fetch/%s?query=%s&realm=poe2" % (",".join(ids), s["id"]))
+                rows = [self._mk_listing(r, status) for r in (f.get("result") or []) if r]
+                rows = [x for x in rows if x["price_ex"]]
+                rows.sort(key=lambda x: x["price_ex"])
+                seen, dedup = set(), []
+                for x in rows:
+                    k = x["account"] or id(x)
+                    if k in seen:
+                        continue
+                    seen.add(k)
+                    dedup.append(x)
+                st = self.price_stats([x["price_ex"] for x in dedup])
+                if st:
+                    res.update(st)
+                res["listings"] = dedup[:max(want, 1)]
+                res["n"] = res.get("n", 0) if st else 0
+            if best is None or res["n"] > best["n"]:
+                best = res
+            if res["n"] >= stop_at:
+                break
+        return best
+
+    def trade_static_ids(self):
+        """currency / stackable item name -> trade2 exchange id (cached 7 days in user/cache/trade2_static.json)."""
+        m = getattr(self, "_static_ids", None)
+        if m:
+            return m
+        d = self._cached_json(STATIC_PATH, "/data/static", 7)
+        m = {}
+        for g in d.get("result") or []:
+            for e in g.get("entries") or []:
+                if e.get("id") and e.get("text"):
+                    m[e["text"]] = e["id"]
+        self._static_ids = m
+        return m
+
+    def _cached_json(self, path, api_path, ttl_days):
+        try:
+            if time.time() - os.path.getmtime(path) < ttl_days * 86400:
+                with open(path, encoding="utf-8") as f:
+                    return json.load(f)
+        except Exception:
+            pass
+        try:
+            d = self._trade_http(api_path)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False)
+            os.replace(tmp, path)
+            return d
+        except Exception as e:
+            log.warning("trade2 %s: %s", api_path, e)
+            try:
+                with open(path, encoding="utf-8") as f:
+                    return json.load(f)     # stale cache is better than nothing
+            except Exception:
+                return {}
+
+    @staticmethod
+    def norm_mod(text):
+        t = re.sub(r"[+-]?\d+(?:\.\d+)?", "#", text or "")
+        return re.sub(r"\s+", " ", t).strip().lower()
+
+    def trade_stat_index(self):
+        """normalized stat text -> {group: [(id, local?)]} from GGG /data/stats (cached 7 days)."""
+        idx = getattr(self, "_stat_idx", None)
+        if idx is not None:
+            return idx
+        with self._stats_lock:
+            idx = getattr(self, "_stat_idx", None)
+            if idx is not None:
+                return idx
+            d = self._cached_json(STATS_PATH, "/data/stats", 7)
+            idx = {}
+            for g in d.get("result") or []:
+                grp = g.get("id")
+                for e in g.get("entries") or []:
+                    txt = e.get("text") or ""
+                    local = "(local)" in txt.lower()
+                    base = self.norm_mod(re.sub(r"\s*\(local\)\s*$", "", txt, flags=re.I))
+                    idx.setdefault(base, {}).setdefault(grp, []).append((e["id"], local))
+            self._stat_idx = idx
+            log.info("trade2 stats: %d dòng mod đã nạp", len(idx))
+            return idx
+
+    def match_stat(self, text, kind="explicit", prefer_local=False):
+        """Map one item mod line to a trade2 stat id (or None)."""
+        idx = self.trade_stat_index()
+        groups = {"explicit": ["explicit", "fractured", "desecrated", "crafted"], "implicit": ["implicit", "explicit"],
+                  "rune": ["rune", "explicit"], "enchant": ["enchant"]}.get(kind, ["explicit"])
+        for cand, negate in ((self.norm_mod(text), False), (self.norm_mod(text).replace(" reduced ", " increased "), True),
+                             (self.norm_mod(text).replace(" less ", " more "), True)):
+            ent = idx.get(cand)
+            if not ent:
+                continue
+            for g in groups:
+                opts = ent.get(g)
+                if opts:
+                    pick = next((o for o in opts if o[1] == bool(prefer_local)), opts[0])
+                    return pick[0], negate
+        return None, False
+
+    def exchange_search(self, league, want_id, have_id, n=10):
+        """Currency exchange listings (cheapest first): price of ONE want_id unit paid in have_id."""
+        enc = urllib.parse.quote(league)
+        body = {"query": {"status": {"option": "online"}, "have": [have_id], "want": [want_id]},
+                "sort": {"have": "asc"}, "engine": "new"}
+        s = self._trade_http("/exchange/poe2/" + enc, body)
+        rows = []
+        for r in (s.get("result") or {}).values():
+            li = (r or {}).get("listing") or {}
+            for o in li.get("offers") or []:
+                try:
+                    pay, get = o["exchange"], o["item"]
+                    unit = float(pay["amount"]) / float(get["amount"])
+                except Exception:
+                    continue
+                age, ts = self.parse_age(li.get("indexed"))
+                acc = li.get("account") or {}
+                on = acc.get("online") or {}
+                rows.append({"price_amount": round(unit, 4), "price_currency": have_id, "indexed": age, "indexed_ts": ts,
+                             "price_ex": None, "stock": get.get("stock"), "account": acc.get("name") or "",
+                             "online": bool(on), "afk": on.get("status") == "afk", "ilvl": None, "corrupted": False,
+                             "instant": False, "whisper": li.get("whisper") or "", "pay": pay["amount"], "get": get["amount"]})
+        u = 1.0 if have_id == "exalted" else (self.data.get("divine_ex") if have_id == "divine" else
+                                              (self.data.get("chaos_ex") if have_id == "chaos" else None))
+        for x in rows:
+            x["price_ex"] = x["price_amount"] * u if u else None
+        rows.sort(key=lambda x: (x["price_ex"] or 1e18))
+        seen, dedup = set(), []
+        for x in rows:
+            if x["account"] in seen:
+                continue
+            seen.add(x["account"])
+            dedup.append(x)
+        res = {"status": "exchange", "total": int(s.get("total") or len(rows)), "listings": dedup[:n],
+               "url": TRADE_WEB.replace("/search/", "/exchange/") + enc + "?q=" + urllib.parse.quote(
+                   json.dumps({"query": {"status": {"option": "online"}, "have": [have_id], "want": [want_id]}}, separators=(",", ":"))),
+               "n": 0}
+        st = self.price_stats([x["price_ex"] for x in dedup])
+        if st:
+            res.update(st)
+        return res
+
+    # ------------------------------------------------------------ generic live search with cache (price-check popup)
+    def live_search(self, key, runner, force=False):
+        """runner(league) -> result dict. Cached for LIVE_TTL_S (errors for LIVE_ERR_TTL_S). Blocking: call from a worker."""
+        league = self._trade_league()
+        with self.live_lock:
+            c = self.live_q.get(key)
+        if c and not force and c.get("league") == league and time.time() - c["t"] < (LIVE_ERR_TTL_S if c.get("error") else LIVE_TTL_S):
+            return dict(c, cached=True)
+        res = {"t": time.time(), "league": league}
+        try:
+            if not league:
+                raise RuntimeError("Chưa biết league")
+            res.update(runner(league))
+        except Exception as e:
+            res["error"] = str(e)
+            log.warning("Live trade2 (%s): %s", key[:60], e)
+        with self.live_lock:
+            self.live_q[key] = res
+            now = time.time()
+            self.live_q = {k: v for k, v in self.live_q.items() if v.get("t", 0) > now - 3600}
+        return res
+
     def _live_query(self, name, base, status, corrupted):
         q = {"status": {"option": status}, "name": name, "stats": [{"type": "and", "filters": []}],
              "filters": {"trade_filters": {"filters": {"collapse": {"option": "true"}}}}}
@@ -583,30 +804,8 @@ class PriceBook:
         return {"query": q, "sort": {"price": "asc"}}
 
     def _live_search(self, league, name, base, corrupted):
-        enc = urllib.parse.quote(league)
-        best = None
-        for status in ("securable", "available"):
-            s = self._trade_http("/search/poe2/" + enc, self._live_query(name, base, status, bool(corrupted)))
-            total = int(s.get("total") or 0)
-            res = {"status": status, "total": total, "n": 0, "url": TRADE_WEB + enc + "/" + str(s.get("id"))}
-            ids = (s.get("result") or [])[:10]
-            if ids:
-                f = self._trade_http("/fetch/%s?query=%s&realm=poe2" % (",".join(ids), s["id"]))
-                exs, accts = [], set()
-                for r in f.get("result") or []:
-                    if not r:
-                        continue
-                    ex = self._listing_ex((r.get("listing") or {}).get("price") or {})
-                    if ex:
-                        exs.append(ex)
-                st = self.price_stats(exs)
-                if st:
-                    res.update(st)
-            if best is None or res["n"] > best["n"]:
-                best = res
-            if res["n"] >= 3:
-                break
-        return best
+        body = self._live_query(name, base, "securable", bool(corrupted))
+        return self.trade_search(league, body)
 
     def live_unique(self, name, base, corrupted=False, force=False):
         """Blocking live price check on pathofexile.com/api/trade2 (call from a worker thread). Cached for 20 min."""

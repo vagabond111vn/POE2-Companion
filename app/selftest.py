@@ -174,6 +174,16 @@ def run():
             print("  %-12s → %-34s score=%s | %s" % (k, res["verdict"], res.get("score"), " / ".join(res["lines"][:2])))
     app.store.config["active_profile"] = "lightning_cold_caster"
 
+    print("\n== 2b. PRICE CHECK (Ctrl+C popup model, no live call)")
+    from pricecheck import PriceCheck
+    for k, txt in SAMPLES.items():
+        try:
+            pc = PriceCheck(txt, app.store, app.prices)
+            v = pc.view()
+            print("  %-12s mode=%-8s mods=%d matched=%d price=%s" % (k, pc.mode, len(pc.mods), sum(1 for m in pc.mods if m["stat_id"]), v["main"]))
+        except Exception as e:
+            print("  %-12s PRICECHECK FAIL: %s" % (k, e)); ok = False
+
     print("\n== 3. LOOT FILTER")
     fdir = filtergen.filter_dir(app.store.config)
     before = {}

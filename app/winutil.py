@@ -48,6 +48,8 @@ class HotkeyThread(threading.Thread):
             self.ready.set(); return
         self.tid = kernel32.GetCurrentThreadId()
         for i, (name, combo) in enumerate(self.hotkeys.items(), start=1):
+            if not (combo or "").strip():
+                continue   # disabled (e.g. "evaluate": Ctrl+C itself is never registered, PoE 2 must always receive it)
             try:
                 mods, vk = parse_hotkey(combo)
                 if user32.RegisterHotKey(None, i, mods | MOD_NOREPEAT, vk):

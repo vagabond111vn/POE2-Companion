@@ -159,6 +159,12 @@ def start_server(app, port):
                             app.store.config["active_profile"] = next(iter(PRESET_PROFILES))
                         app.store.save_config()
                     return self._send(200, {"ok": True})
+                if u.path == "/api/pricecheck":
+                    # full price check without overlay (dashboard / tests): {text, live=true, force=false}
+                    from itemparser import looks_like_item
+                    if not looks_like_item(b.get("text", "")):
+                        return self._send(400, {"error": "not a PoE 2 item"})
+                    return self._send(200, {"pricecheck": app.pricecheck_sync(b["text"], bool(b.get("live", True)), bool(b.get("force")))})
                 if u.path == "/api/evaluate":
                     res = app.evaluate_text(b.get("text", ""), show=bool(b.get("show")))
                     return self._send(200, {"eval": res})

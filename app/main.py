@@ -1,6 +1,8 @@
 """PoE2 Companion — entry point. ToS-safe: clipboard read after user's Ctrl+C, Client.txt tail, .filter write, public APIs."""
 import os, sys, time, queue, threading, webbrowser, traceback
 
+GREEN_ACCENT = "#3fb950"
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import Store, log, VERSION, ROOT  # noqa: E402
 import winutil  # noqa: E402
@@ -32,6 +34,7 @@ class App:
         self.session_checks = set()
         self.last_eval = None
         self.last_eval_text = None
+        self.last_pc = None
         self.filter_status = self.store.state.get("filter_status") or {}
         self.zone_history = []
         self.root = None
@@ -140,6 +143,8 @@ class App:
 
     # ------------------------------------------------------------------ evaluation
     def evaluate_text(self, text, show=True):
+        """Ctrl+C price check: builds the popup (instant bulk price) and starts the live trade2 search.
+        The build-score evaluator still runs for the dashboard (last_eval), but it is NOT shown in the popup."""
         from evaluator import evaluate
         try:
             res = evaluate(text, self.store, self.prices)
@@ -149,35 +154,30 @@ class App:
                    "item": {}, "profile": ""}
         if res is None:
             return None
+        res.pop("live_query", None)
         res["time"] = time.time()
         self.last_eval, self.last_eval_text = res, text
-        log.info("Soi đồ: %s → %s", res.get("title"), res.get("verdict"))
         shown = bool(show and self.popup and winutil.game_focused())
         if shown:
-            self.ui(self.popup.show, res, self.store.config.get("overlay_timeout_s", 14))
-            if res.get("live_query"):
-                threading.Thread(target=self._live_followup, args=(text, res), daemon=True, name="LivePrice").start()
+            try:
+                from pricecheck import PriceCheck
+                pc = PriceCheck(text, self.store, self.prices)
+                self.last_pc = pc
+                log.info("Soi giá: %s (%s)", pc.item["name"], pc.mode)
+                self.ui(self.popup.show, pc, self.store.config.get("overlay_timeout_s", 25))
+                if self.store.config.get("live_trade", True):
+                    pc.start_live()
+            except Exception as e:
+                log.exception("Lỗi price-check: %s", e)
         return res
 
-    def _live_followup(self, text, res):
-        """Unique price-check on pathofexile.com trade2 (async, like Exiled Exchange 2), then refresh the popup."""
-        from evaluator import evaluate
-        lq = res["live_query"]
-        try:
-            self.prices.live_unique(lq["name"], lq["base"], lq["corrupted"])
-            if self.last_eval is not res:   # a newer item was checked meanwhile
-                return
-            res2 = evaluate(text, self.store, self.prices)
-            if not res2:
-                return
-            res2["time"] = time.time()
-            self.last_eval, self.last_eval_text = res2, text
-            log.info("Giá live: %s → %s", res2.get("title"), res2.get("verdict"))
-            if self.popup and getattr(self.popup, "win", None) and winutil.game_focused():
-                total = float(self.store.config.get("overlay_timeout_s", 14))
-                self.ui(self.popup.show, res2, max(8.0, total - (time.time() - res["time"])))
-        except Exception as e:
-            log.exception("Live price: %s", e)
+    def pricecheck_sync(self, text, live=True, force=False):
+        """For the dashboard / tests: run a full price check without any overlay and return its snapshot."""
+        from pricecheck import PriceCheck
+        pc = PriceCheck(text, self.store, self.prices)
+        if live:
+            pc.run_live_sync(force=force)
+        return pc.snapshot()
 
     def evaluate_clipboard(self, force=False):
         """Called on main thread. Reads the clipboard ONCE (user already pressed Ctrl+C)."""
@@ -188,9 +188,8 @@ class App:
         from itemparser import looks_like_item
         if not looks_like_item(text):
             if force and self.popup:
-                self.popup.show({"title": "Clipboard không phải item PoE 2", "verdict": "Rê chuột vào item → Ctrl+C trước",
-                                 "verdict_kind": "info", "lines": ["Sau đó bấm %s (hoặc bật auto-soi khi Ctrl+C)." %
-                                 self.store.config["hotkeys"]["evaluate"]], "tags": [], "item": {}, "profile": self.store.profile()["name"]}, 6)
+                self.popup.show_message("Clipboard không phải item PoE 2",
+                                        ["Rê chuột vào item trong game rồi bấm Ctrl+C — popup giá sẽ tự hiện."], 5)
             return
         threading.Thread(target=self.evaluate_text, args=(text,), daemon=True).start()
 
@@ -204,9 +203,8 @@ class App:
         self.store.save_state()
         log.info("Đã lưu '%s' làm đồ đang mặc cho slot %s", r["title"], cls)
         if self.popup:
-            self.ui(self.popup.show, {"title": r["title"], "verdict": "Đã lưu làm đồ đang mặc", "verdict_kind": "wear",
-                                      "lines": ["Slot: %s · %s điểm. Món sau cùng loại sẽ được so sánh với món này." % (cls, r["score"])],
-                                      "tags": [], "item": r["item"], "profile": r.get("profile", "")}, 4)
+            self.ui(self.popup.show_message, "Đã lưu '%s' làm đồ đang mặc" % r["title"],
+                    ["Slot: %s · %s điểm." % (cls, r["score"])], 4, GREEN_ACCENT)
         return True
 
     # ------------------------------------------------------------------ prices / filter
@@ -306,6 +304,15 @@ class App:
         elif name == "esc":
             self.ui(self.popup.hide)
 
+    def _prewarm_trade(self):
+        """Download GGG trade2 stat/static data (cached 7 days) so the first Ctrl+C is instant."""
+        time.sleep(4)
+        try:
+            self.prices.trade_stat_index()
+            self.prices.trade_static_ids()
+        except Exception as e:
+            log.warning("prewarm trade2: %s", e)
+
     def _poll_clipboard(self):
         try:
             if self.store.config.get("auto_eval_on_copy"):
@@ -362,12 +369,12 @@ class App:
         menu = pystray.Menu(
             M("Mở Dashboard", lambda: webbrowser.open(URL), default=True),
             M("Bật/tắt Zone Guide (%s)" % self.store.config["hotkeys"]["guide"], lambda: self.ui(self.hud.toggle)),
-            M("Soi item trong clipboard", lambda: self.ui(self.evaluate_clipboard, True)),
+            M("Soi giá item trong clipboard", lambda: self.ui(self.evaluate_clipboard, True)),
             M("Cập nhật giá + filter ngay", lambda: self.refresh_prices(True)),
             M(lambda item: "⬆ Cập nhật lên v%s & khởi động lại" % (self.updater.info.get("latest") or "?"),
               lambda: self.updater.apply(), visible=lambda item: bool(self.updater.info.get("available"))),
             M("Kiểm tra bản cập nhật", lambda: threading.Thread(target=self.updater.check, daemon=True).start()),
-            M("Auto-soi khi Ctrl+C", lambda: self.store.update_config({"auto_eval_on_copy": not self.store.config.get("auto_eval_on_copy")}),
+            M("Tự soi giá khi Ctrl+C", lambda: self.store.update_config({"auto_eval_on_copy": not self.store.config.get("auto_eval_on_copy")}),
               checked=lambda item: bool(self.store.config.get("auto_eval_on_copy"))),
             pystray.Menu.SEPARATOR,
             M("Thoát", lambda: self.ui(self.quit)),
@@ -409,11 +416,12 @@ class App:
         self.server = web.start_server(self, PORT)
         threading.Thread(target=self.scheduler, daemon=True, name="Scheduler").start()
         self.updater.start(first_delay=15)
+        threading.Thread(target=self._prewarm_trade, daemon=True, name="TradeWarm").start()
         self.root = tk.Tk()
         self.root.withdraw()
         self.root.title("PoE2 Companion")
         self.popup = EvalPopup(self.root, on_shown=lambda: self.hotkeys and self.hotkeys.set_esc(True),
-                               on_hidden=lambda: self.hotkeys and self.hotkeys.set_esc(False))
+                               on_hidden=lambda: self.hotkeys and self.hotkeys.set_esc(False), ui=self.ui)
         self.hud = GuideHUD(self.root, self)
         self.watcher = ClientWatcher(self.client_txt_path, self.on_zone)
         self.watcher.start()
