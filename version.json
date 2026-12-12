@@ -1,6 +1,6 @@
 {
-  "version": "1.3.2",
+  "version": "1.3.3",
   "released_at": "2026-12-12",
   "min_python": "3.10",
-  "notes": "Soi giá bằng Ctrl+D (chỉ hoạt động khi PoE 2 đang focus; app tự gửi Ctrl+C để copy item). Tắt tự soi khi Ctrl+C."
+  "notes": "Sửa lỗi load filter: BaseType trong rule giá được kiểm tra theo danh sách item chính thức của GGG (trade2 /data/items); bỏ base đã bị xoá như \"Armoured Cap\". Bản sao base filter cũng được lọc BaseType không còn tồn tại."
 }

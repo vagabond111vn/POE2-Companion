@@ -239,8 +239,8 @@ class App:
     def generate_filter(self):
         import filtergen
         try:
-            bases = self.prices.ensure_base_names()
-            st = filtergen.generate(self.prices, self.store.config, bases, self.store.state.get("last_base_filter"))
+            bases, base_known = self.prices.filter_base_sets()
+            st = filtergen.generate(self.prices, self.store.config, bases, self.store.state.get("last_base_filter"), base_known)
             if st.get("base"):
                 self.store.state["last_base_filter"] = st["base"]
             st["errors"] = filtergen.validate_syntax(st["path"])

@@ -62,7 +62,7 @@ def start_server(app, port):
                                             "dir": filtergen.filter_dir(app.store.config), "status": app.filter_status})
                 if u.path == "/api/filter/preview":
                     import filtergen
-                    txt, st = filtergen.build_rules(app.prices, app.store.config, app.prices.base_names)
+                    txt, st = filtergen.build_rules(app.prices, app.store.config, app.prices.filter_base_sets()[0])
                     return self._send(200, {"text": txt, "stats": st})
                 if u.path == "/api/guide":
                     return self._send(200, {"data": app.guide.data, "done": app.store.state.get("rewards_done", {}),

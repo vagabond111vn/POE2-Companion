@@ -7,6 +7,8 @@ NINJA = "https://poe.ninja/poe2/api/economy"
 REPOE_BASES = "https://repoe-fork.github.io/poe2/base_items.min.json"
 CACHE_PATH = os.path.join(CACHE_DIR, "prices.json")
 BASES_PATH = os.path.join(CACHE_DIR, "base_names.json")
+TRADE2_ITEMS = "https://www.pathofexile.com/api/trade2/data/items"
+TRADE2_ITEMS_PATH = os.path.join(CACHE_DIR, "trade2_items.json")
 
 # poe.ninja exchange overview "type" values verified live (12 Dec 2026)
 NINJA_TYPES = {"Currency": "currency", "Fragments": "fragments", "Runes": "runes", "Essences": "essences",
@@ -60,6 +62,18 @@ def http_json(url, timeout=20):
         return json.loads(r.read().decode("utf-8"))
 
 
+
+def _trade2_types(d):
+    """Exact base-type names ('type') from GGG /api/trade2/data/items."""
+    out = set()
+    for g in (d or {}).get("result", []):
+        for e in g.get("entries", []):
+            t = e.get("type")
+            if t and not t.startswith("[DNT]"):
+                out.add(t)
+    return out
+
+
 class PriceBook:
     def __init__(self, store):
         self.store = store
@@ -87,6 +101,8 @@ class PriceBook:
         except Exception:
             pass
         self.base_names = set()
+        self.trade2_types = set()
+        self.repoe_fresh = False  # True once RePoE base names were (re)downloaded successfully this run / cache is recent
         self.busy = False
         self.detected_league = None   # newest temp league seen on GGG trade2 (set by datasync.check_league)
         try:
@@ -892,10 +908,51 @@ class PriceBook:
                      res.get("low") or 0, res.get("est") or 0)
         return res
 
-    def ensure_base_names(self, max_age_h=72):
-        """Valid in-game base type names (RePoE PoE2 export) to keep generated filters loadable."""
+    def ensure_trade2_types(self, max_age_days=7):
+        """v1.3.3: official live PoE 2 base types from GGG trade2 (cached trade2_items.json, refresh every 7 days).
+        Returns the set of valid 'type' names, or an empty set if neither download nor cache is available."""
+        fresh = False
         try:
-            if self.base_names and time.time() - os.path.getmtime(BASES_PATH) < max_age_h * 3600:
+            fresh = time.time() - os.path.getmtime(TRADE2_ITEMS_PATH) < max_age_days * 86400
+        except OSError:
+            pass
+        if fresh and not self.trade2_types:
+            try:
+                with open(TRADE2_ITEMS_PATH, encoding="utf-8") as f:
+                    self.trade2_types = _trade2_types(json.load(f))
+            except Exception:
+                self.trade2_types = set()
+        if fresh and self.trade2_types:
+            return self.trade2_types
+        try:
+            d = http_json(TRADE2_ITEMS, timeout=40)
+            types = _trade2_types(d)
+            if len(types) < 500:
+                raise RuntimeError("danh sách trade2 items quá ngắn (%d)" % len(types))
+            tmp = TRADE2_ITEMS_PATH + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False)
+            os.replace(tmp, TRADE2_ITEMS_PATH)
+            self.trade2_types = types
+            log.info("Đã tải %d base type từ GGG trade2 /data/items", len(types))
+            return types
+        except Exception as e:
+            log.warning("Không tải được trade2 /data/items: %s", e)
+        if not self.trade2_types:
+            try:
+                with open(TRADE2_ITEMS_PATH, encoding="utf-8") as f:
+                    self.trade2_types = _trade2_types(json.load(f))
+                log.info("Dùng cache trade2_items.json cũ (%d base type)", len(self.trade2_types))
+            except Exception:
+                pass
+        return self.trade2_types
+
+    def ensure_base_names(self, max_age_h=24, force=False):
+        """Valid in-game base type names (RePoE PoE2 export). v1.3.3: refreshed daily and freshness tracked,
+        because a stale cache still listed bases removed from the game (e.g. 'Armoured Cap')."""
+        try:
+            if not force and self.base_names and time.time() - os.path.getmtime(BASES_PATH) < max_age_h * 3600:
+                self.repoe_fresh = True
                 return self.base_names
         except OSError:
             pass
@@ -905,10 +962,33 @@ class PriceBook:
             with open(BASES_PATH, "w", encoding="utf-8") as f:
                 json.dump(names, f)
             self.base_names = set(names)
+            self.repoe_fresh = True
             log.info("Đã tải %d base type hợp lệ từ RePoE", len(names))
         except Exception as e:
-            log.warning("Không tải được base names RePoE: %s (dùng cache cũ: %d)", e, len(self.base_names))
+            try:
+                self.repoe_fresh = bool(self.base_names) and time.time() - os.path.getmtime(BASES_PATH) < max_age_h * 3600
+            except OSError:
+                self.repoe_fresh = False
+            log.warning("Không tải được base names RePoE: %s (dùng cache cũ: %d, còn mới: %s)", e, len(self.base_names), self.repoe_fresh)
         return self.base_names
+
+    def filter_base_sets(self):
+        """(valid_dynamic, base_known) for filter generation.
+        valid_dynamic: exact GGG trade2 'type' names; dynamic BaseType rules may only use these.
+        base_known: trade2 types + fresh RePoE names (RePoE also knows Gold, keys, lineage gems, unique-only bases
+        that trade2 does not list) -- used to sanitize the copied base filter. None if RePoE is stale/unavailable
+        (then the base filter copy is left untouched rather than risk dropping valid names)."""
+        t2 = self.ensure_trade2_types()
+        rep = self.ensure_base_names(force=True)  # always re-download: a cached copy can predate a patch that removed bases
+        valid = set(t2) if t2 else set(rep)
+        if not t2:
+            log.warning("Filter: không có danh sách trade2 items — kiểm tra BaseType bằng RePoE (%d tên)", len(rep))
+        known = None
+        if rep and self.repoe_fresh:
+            known = set(t2) | set(rep)
+        elif not t2 and rep:
+            known = set(rep)
+        return valid, known
 
     # ------------------------------------------------------------ lookup
     def fmt(self, ex):

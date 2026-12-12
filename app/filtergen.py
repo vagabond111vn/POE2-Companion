@@ -220,11 +220,13 @@ def build_rules(prices, cfg, valid_bases, theme=None, style_src=None):
     tiers = {"divine": [], "high": [], "mid": []}
     tgroup = {}
     skipped = illiquid = 0
+    bad_names, bad_unique_bases = set(), set()
     min_units = float(cfg.get("filter_min_trades", 3))
     for it in d.get("items", {}).values():
         name = it["name"]
         if valid_bases and name not in valid_bases:
             skipped += 1
+            bad_names.add(name)
             continue
         if (it.get("units", it.get("qty", 0)) or 0) < min_units:
             illiquid += 1
@@ -243,7 +245,10 @@ def build_rules(prices, cfg, valid_bases, theme=None, style_src=None):
         if (u.get("qty") or 0) < min_units or (div and u["ex"] > 2000 * div):
             continue  # ignore illiquid / obviously broken outliers
         b = u.get("base")
-        if not b or (valid_bases and b not in valid_bases):
+        if b and valid_bases and b not in valid_bases:
+            bad_unique_bases.add(b)
+            continue
+        if not b:
             continue
         by_base.setdefault(b, []).append(u["ex"])
     u_div, u_high, u_maybe = [], [], []
@@ -296,11 +301,106 @@ def build_rules(prices, cfg, valid_bases, theme=None, style_src=None):
     blocks.append(MARK_END)
     stats = {"divine": len(tiers["divine"]), "high": len(tiers["high"]), "mid": len(tiers["mid"]),
              "u_div": len(u_div), "u_high": len(u_high), "u_maybe": len(u_maybe), "skipped_invalid": skipped, "skipped_illiquid": illiquid,
+             "invalid_bases": sorted(bad_names | bad_unique_bases),
              "rules": count, "style_source": style_src}
     return "\n".join(blocks) + "\n", stats
 
 
-def generate(prices, cfg, valid_bases, remembered_base=None):
+# ---------------------------------------------------------------------------------------------------------
+# v1.3.3: BaseType validation.
+# ---------------------------------------------------------------------------------------------------------
+_BT_EXACT = re.compile(r"^(\s*BaseType\s*(?:==|=)\s*)(.*)$", re.I)
+_QUOTED = re.compile(r'"([^"]*)"')
+
+
+def _split_comment(line):
+    """Split a filter line into (code, comment) -- '#' inside quotes is not a comment."""
+    inq = False
+    for i, ch in enumerate(line):
+        if ch == '"':
+            inq = not inq
+        elif ch == "#" and not inq:
+            return line[:i], line[i:]
+    return line, ""
+
+
+def sanitize_basetypes(text, known, where="base filter"):
+    """Remove exact-match BaseType (== / =) names that are not in `known` from a copied base filter.
+    Partial matches (BaseType "abc" without ==) are substring matches and are left alone.
+    If a block loses its only condition, it is disabled (commented out) instead of matching everything.
+    Returns (new_text, removed_names_sorted, disabled_blocks)."""
+    if not known:
+        return text, [], 0
+    lines = text.split("\n")
+    removed = set()
+    disabled = 0
+    # block ranges: a block starts at a Show/Hide/Minimal line
+    starts = [i for i, l in enumerate(lines) if re.match(r"\s*(Show|Hide|Minimal)\b", l)]
+    block_of = {}
+    for bi, st in enumerate(starts):
+        en = starts[bi + 1] if bi + 1 < len(starts) else len(lines)
+        for k in range(st, en):
+            block_of[k] = (st, en)
+    touched = set()
+    for i, raw in enumerate(lines):
+        code, comment = _split_comment(raw.rstrip("\r"))
+        m = _BT_EXACT.match(code)
+        if not m:
+            continue
+        names = _QUOTED.findall(m.group(2))
+        bad = [n for n in names if n not in known]
+        if not bad:
+            continue
+        removed.update(bad)
+        keep = [n for n in names if n in known]
+        nl = "\r" if raw.endswith("\r") else ""
+        if keep:
+            lines[i] = m.group(1) + " ".join('"%s"' % n for n in keep) + (" " + comment if comment else "") + nl
+        else:
+            lines[i] = "#" + code + (" " + comment if comment else "") + "  # PoE2Companion: bo BaseType khong con ton tai" + nl
+            if i in block_of:
+                touched.add(block_of[i])
+    for st, en in sorted(touched):
+        conds = 0
+        for k in range(st + 1, en):
+            code = _split_comment(lines[k].rstrip("\r"))[0].strip()
+            if code and not code.split()[0].startswith("Set") and not code.split()[0].startswith("Play") \
+                    and not code.split()[0].startswith("MinimapIcon") and code.split()[0] != "DisableDropSound" \
+                    and code.split()[0] not in ("CustomAlertSound", "EnableDropSound"):
+                conds += 1
+        if conds == 0:
+            for k in range(st, en):
+                if lines[k].strip() and not lines[k].lstrip().startswith("#"):
+                    lines[k] = "#" + lines[k]
+            disabled += 1
+    if removed:
+        log.warning("Filter: %s — bỏ %d BaseType không hợp lệ: %s%s", where, len(removed), ", ".join(sorted(removed)[:30]),
+                    (" (vô hiệu %d block)" % disabled) if disabled else "")
+    return "\n".join(lines), sorted(removed), disabled
+
+
+def check_basetypes(text, valid, known=None):
+    """Verify every exact BaseType name in the final output. Dynamic section: must be in `valid` (trade2 types).
+    Base copy: must be in `known` (trade2 + RePoE) when available. Returns list of (line_no, name, section)."""
+    bad = []
+    in_dyn = False
+    for i, raw in enumerate(text.split("\n"), 1):
+        if MARK_BEGIN in raw:
+            in_dyn = True
+        code = _split_comment(raw.rstrip("\r"))[0]
+        m = _BT_EXACT.match(code)
+        if m:
+            allowed = valid if in_dyn else known
+            if allowed:
+                for n in _QUOTED.findall(m.group(2)):
+                    if n not in allowed:
+                        bad.append((i, n, "dynamic" if in_dyn else "base"))
+        if MARK_END in raw:
+            in_dyn = False
+    return bad
+
+
+def generate(prices, cfg, valid_bases, remembered_base=None, base_known=None):
     out_dir = filter_dir(cfg)
     if not os.path.isdir(out_dir):
         raise RuntimeError("Không thấy thư mục filter: %s" % out_dir)
@@ -308,8 +408,13 @@ def generate(prices, cfg, valid_bases, remembered_base=None):
         raise RuntimeError("Chưa có dữ liệu giá — bấm 'Cập nhật giá' trước")
     base_path = resolve_base(cfg, remembered_base)
     theme, style_src, used = get_theme(cfg, base_path)
+    if not valid_bases:
+        raise RuntimeError("Chưa có danh sách base type hợp lệ (trade2/RePoE) — không tạo filter để tránh BaseType sai")
     rules, stats = build_rules(prices, cfg, valid_bases, theme, style_src)
     stats["themes_learned"] = len(used)
+    if stats.get("invalid_bases"):
+        log.warning("Filter: bỏ %d BaseType không có trong danh sách trade2 của GGG: %s", len(stats["invalid_bases"]),
+                    ", ".join(stats["invalid_bases"]))
     base_txt = ""
     if base_path:
         with open(base_path, encoding="utf-8-sig", errors="replace") as f:
@@ -319,6 +424,9 @@ def generate(prices, cfg, valid_bases, remembered_base=None):
             a = base_txt.index(MARK_BEGIN)
             b = base_txt.index(MARK_END) + len(MARK_END)
             base_txt = base_txt[:a] + base_txt[b:]
+        base_txt, base_removed, base_disabled = sanitize_basetypes(base_txt, base_known, os.path.basename(base_path))
+        stats["base_removed"] = base_removed
+        stats["base_disabled_blocks"] = base_disabled
     header = ("# PoE2Companion_Dynamic.filter — tự sinh bởi PoE2 Companion. ĐỪNG sửa tay (sẽ bị ghi đè).\n"
               "# Base filter: %s (file gốc KHÔNG bị sửa)\n\n" % (base_path or "(không có — chỉ có rule giá; item khác hiện theo mặc định)"))
     content = header + rules + "\n" + base_txt
@@ -327,6 +435,9 @@ def generate(prices, cfg, valid_bases, remembered_base=None):
     with open(tmp, "w", encoding="utf-8", newline="\r\n") as f:
         f.write(content)
     os.replace(tmp, out)
+    stats["remaining_invalid"] = check_basetypes(content, valid_bases, base_known)
+    if stats["remaining_invalid"]:
+        log.warning("Filter: vẫn còn BaseType không hợp lệ: %s", stats["remaining_invalid"][:20])
     stats.update({"path": out, "base": base_path, "bytes": len(content.encode("utf-8")), "time": time.time()})
     log.info("Filter đã ghi: %s (%d rule giá, base=%s)", out, stats["rules"], base_path)
     return stats
