@@ -13,8 +13,8 @@
       "Đi theo bờ sông tới boss cuối zone, mở waypoint rồi về Clearfell Encampment."
      ],
      "boss": "The Bloated Miller",
-     "layout": "Bám bờ sông đi ngược lên phía Bắc tới Miller",
-     "boss_tell": "Boss ở cuối dòng sông; xong mở waypoint rồi về town"
+     "layout": "Đi dọc bờ sông lên phía Bắc là tới boss Miller.",
+     "boss_tell": "Boss đứng ở cuối dòng sông; giết xong mở Waypoint rồi về town."
     },
     {
      "name": "Clearfell Encampment",
@@ -22,8 +22,8 @@
      "tips": [
       "Town Act 1. Nhận quest từ Renly/Una; mua đồ ở vendor nếu thiếu resistance."
      ],
-     "layout": "Town: check vendor boots MS / kháng / socket trước khi đi",
-     "trick": "Giữ cửa sổ shop mở để Renly không đi chậm"
+     "layout": "Town Act 1: ghé vendor xem boots có Move Speed, kháng hoặc socket không.",
+     "trick": "Mở cửa sổ shop thì Renly đứng yên, khỏi phải chạy theo."
     },
     {
      "name": "Clearfell",
@@ -37,9 +37,9 @@
       "Beira là boss phụ (optional) — đáng giết vì +10% Cold Res vĩnh viễn.",
       "Lối vào Mud Burrow nằm trong zone này."
      ],
-     "layout": "Boss Beira luôn ở phía Bắc điểm spawn; Mud Burrow & Campsite nằm 2 bên trái/phải",
-     "boss_tell": "Chạy thẳng Bắc, boss nằm ở đầu map (+10% Cold Res)",
-     "trick": "Bám tường ngoài chạy 1 vòng; Mud Burrow thường bỏ nếu không cần gem"
+     "layout": "Beira luôn ở phía Bắc chỗ spawn; Mud Burrow và Campsite nằm hai bên trái phải.",
+     "boss_tell": "Cứ chạy thẳng lên Bắc, Beira ở cuối map (giết được +10% Cold Res).",
+     "trick": "Bám tường ngoài chạy một vòng; không cần gem thì bỏ qua Mud Burrow."
     },
     {
      "name": "Mud Burrow",
@@ -48,9 +48,9 @@
       "Boss cuối hang: The Devourer — né đòn lao, đánh khi nó trồi lên."
      ],
      "boss": "The Devourer",
-     "layout": "Bám 1 bên tường ngoài là gặp Devourer",
-     "boss_tell": "Checkpoint sớm = gần hatchery",
-     "trick": "Chạm checkpoint để reset nhóm xanh lấy XP, xong TP ra town check vendor"
+     "layout": "Bám một bên tường ngoài đi tiếp là gặp boss Devourer.",
+     "boss_tell": "Gặp Checkpoint sớm nghĩa là đang ở gần ổ quái (hatchery).",
+     "trick": "Chạm Checkpoint để quái xanh hồi lại, farm thêm XP rồi về town xem vendor."
     },
     {
      "name": "The Grelwood",
@@ -58,9 +58,9 @@
      "tips": [
       "Tìm Tree of Souls/Una; mở lối đi The Red Vale và The Grim Tangle."
      ],
-     "layout": "4 điểm sự kiện xếp hình thoi: đi thẳng tới điểm đầu, rồi chéo lên/xuống điểm kế",
-     "boss_tell": "Sông luôn dẫn tới The Red Vale · rễ phát sáng → Tree of Souls · nấm cam → Grim Tangle",
-     "trick": "Lấy waypoint (Tree of Souls) trước khi chạy Red Vale"
+     "layout": "4 điểm chính xếp hình thoi: đi thẳng tới điểm đầu, rồi rẽ chéo sang điểm kế.",
+     "boss_tell": "Đi theo sông là tới Red Vale; rễ cây phát sáng là Tree of Souls; nấm cam là Grim Tangle.",
+     "trick": "Lấy Waypoint ở Tree of Souls trước, rồi mới chạy sang Red Vale."
     },
     {
      "name": "The Red Vale",
@@ -69,9 +69,9 @@
       "Kích hoạt các obelisk/runed spike theo quest, boss: The Rust King."
      ],
      "boss": "The Rust King",
-     "layout": "Vòng tròn 2 đảo nối cầu; 3 Rust Altar rải rộng, có khi 1 cái cạnh sông máu ở giữa",
-     "boss_tell": "Thấy 1 altar → qua cầu sẽ thấy các cái còn lại",
-     "trick": "Lấy waypoint Grelwood trước khi vào"
+     "layout": "Map là 2 hòn đảo nối bằng cầu; 3 Rust Altar nằm rải rác, có khi 1 cái cạnh sông máu ở giữa.",
+     "boss_tell": "Thấy 1 Rust Altar thì qua cầu, mấy cái còn lại ở bên kia.",
+     "trick": "Lấy Waypoint ở Grelwood trước khi vào đây."
     },
     {
      "name": "The Grim Tangle",
@@ -79,9 +79,9 @@
      "tips": [
       "Đường dẫn tới Cemetery of the Eternals."
      ],
-     "layout": "Spawn đầu này thì lối ra ở đầu kia: đi ngược hướng cửa vào",
-     "boss_tell": "Rotten Druid là boss phụ (cho Support gem)",
-     "trick": "Khi Una xuất hiện: bấm cô ấy 1 lần → Esc → Respawn at Checkpoint để skip bài hát"
+     "layout": "Lối ra nằm ở đầu kia map: cứ đi ngược hướng cổng vào.",
+     "boss_tell": "Rotten Druid là boss phụ, giết được Support gem.",
+     "trick": "Una vừa xuất hiện thì click cô ấy 1 lần, rồi Esc → Respawn at Checkpoint để bỏ qua bài hát."
     },
     {
      "name": "Cemetery of the Eternals",
@@ -90,9 +90,9 @@
       "2 lăng mộ phụ: Mausoleum of the Praetor & Tomb of the Consort — lấy đủ 2 vật phẩm để mở cửa boss Lachlann."
      ],
      "boss": "Lachlann of Endless Lament",
-     "layout": "Bám tường ngoài; ~57% một lăng mộ nằm cùng tường với arena Lachlann",
-     "boss_tell": "Sarcophagus nhẫn thường ở tường đối diện",
-     "trick": "Sau Draven & Asinia: mở cổng cạnh waypoint → chạm checkpoint → Esc Respawn để skip thoại"
+     "layout": "Bám tường ngoài; hơn nửa số lần, 1 lăng mộ nằm cùng bên tường với arena Lachlann.",
+     "boss_tell": "Quan tài có nhẫn thường nằm ở bên tường đối diện.",
+     "trick": "Giết Draven và Asinia xong: mở cổng cạnh Waypoint, chạm Checkpoint rồi Esc → Respawn để bỏ qua thoại."
     },
     {
      "name": "Mausoleum of the Praetor",
@@ -101,9 +101,9 @@
       "Boss: Draven, the Eternal Praetor."
      ],
      "boss": "Draven, the Eternal Praetor",
-     "layout": "Lưới 6x7: vẽ đường thẳng từ cửa vào qua 'Wheel Tile' ở giữa tới đầu xa (75% thấy Draven)",
-     "boss_tell": "Arena boss có viền gân (ribbed) đặc trưng; không ở đó thì dọc tường dài thẳng hàng cửa vào",
-     "trick": "Draven chết là TP ra ngay (chờ spirit sẽ hủy portal)"
+     "layout": "Đi thẳng từ cổng vào, qua ô bánh xe ở giữa, tới đầu bên kia: khoảng 3/4 số lần gặp Draven ở đó.",
+     "boss_tell": "Arena Draven có viền hình xương sườn; không thấy thì tìm dọc tường dài thẳng hàng cổng vào.",
+     "trick": "Draven chết là mở Portal ra ngay; đứng chờ spirit sẽ làm mất Portal."
     },
     {
      "name": "Tomb of the Consort",
@@ -112,9 +112,9 @@
       "Boss: Asinia, the Praetor's Consort."
      ],
      "boss": "Asinia, the Praetor's Consort",
-     "layout": "Boss thường ở rìa phía trên map: theo hành lang qua giữa đi lên",
-     "boss_tell": "Haunted Treasure: Rare Eternal Knight rớt Support gem",
-     "trick": "Rời khu spawn càng nhanh càng tốt"
+     "layout": "Boss thường ở mép trên map: đi theo hành lang giữa rồi lên trên.",
+     "boss_tell": "Haunted Treasure là con Rare Eternal Knight, giết rớt Support gem.",
+     "trick": "Ra khỏi chỗ spawn càng nhanh càng tốt, đừng đứng lại."
     },
     {
      "name": "The Hunting Grounds",
@@ -128,9 +128,9 @@
       "Đừng bỏ Crowbell: +2 điểm passive vĩnh viễn."
      ],
      "boss": "The Crowbell",
-     "layout": "Chạy dọc rìa, tránh giữa: mỗi góc có 1 điểm quan trọng",
-     "boss_tell": "Theo dấu chân máu của Crowbell; arena sau lối hẹp (funnel)",
-     "trick": "Biển chỉ đường → Ogham Farmlands · Ritual giữa map: châu chấu chỉ hướng Freythorn"
+     "layout": "Chạy dọc rìa map, đừng vào giữa: mỗi góc có 1 điểm quan trọng.",
+     "boss_tell": "Đi theo dấu chân máu của Crowbell; arena nằm sau một đoạn đường hẹp.",
+     "trick": "Biển chỉ đường dẫn tới Ogham Farmlands; châu chấu ở Ritual giữa map chỉ hướng Freythorn."
     },
     {
      "name": "Freythorn",
@@ -144,9 +144,9 @@
       "+30 Spirit cực quan trọng (aura/herald/minion). Hoàn thành đủ Ritual Altar để boss xuất hiện."
      ],
      "boss": "The King in the Mists",
-     "layout": "Chạy 1 vòng loop; arena hay ở đối diện cửa vào nhưng không chắc",
-     "boss_tell": "Xong mỗi Ritual, châu chấu bay về Ritual gần nhất",
-     "trick": "Trong arena, xoáy đen chỉ hướng Ritual còn thiếu"
+     "layout": "Map chạy thành vòng; arena hay nằm đối diện cổng vào, nhưng không phải lúc nào cũng vậy.",
+     "boss_tell": "Làm xong mỗi Ritual, châu chấu sẽ bay về phía Ritual gần nhất còn lại.",
+     "trick": "Đứng trong arena, nhìn xoáy đen: nó chỉ hướng Ritual chưa làm."
     },
     {
      "name": "Ogham Farmlands",
@@ -157,11 +157,11 @@
       }
      ],
      "tips": [
-      "Lute nằm trong nhà trong làng nhỏ của Farmlands — mở map (Tab) để quét nhanh."
+      "Lute nằm trong một căn nhà ở ngôi làng nhỏ; mở map (Tab) để tìm nhanh."
      ],
-     "layout": "Đi thẳng đúng hướng cửa vào hướng tới; lối ra ở tường đối diện (chạm tường thì bám xuống)",
-     "boss_tell": "Chòi Una nằm sau chòi dài + xe kéo chặn đường",
-     "trick": "Nhặt Lute → TP về town trả quest rồi quay lại"
+     "layout": "Đi thẳng theo hướng cổng vào đang quay; tới tường đối diện thì bám tường đi xuống tìm lối ra.",
+     "boss_tell": "Chòi của Una nằm sau căn chòi dài và chiếc xe kéo chắn đường.",
+     "trick": "Nhặt Lute xong về town trả quest, rồi quay lại map."
     },
     {
      "name": "Ogham Village",
@@ -175,9 +175,9 @@
       "Boss: The Executioner. Nhặt Smithing Tools để mở bàn Salvage."
      ],
      "boss": "The Executioner",
-     "layout": "Bám tường PHẢI từ cửa vào đi lên Bắc",
-     "boss_tell": "Arena Executioner luôn ở phần phía Bắc · Renly's Tools ở phòng có checkpoint (nghe tiếng đe)",
-     "trick": "Không thấy tools: lấy waypoint rồi bám tường trái đi xuống Nam"
+     "layout": "Từ cổng vào, bám tường bên phải đi lên phía Bắc.",
+     "boss_tell": "Arena Executioner luôn ở phía Bắc; Renly's Tools nằm trong phòng có Checkpoint (nghe tiếng búa đe).",
+     "trick": "Không thấy Tools thì lấy Waypoint, rồi bám tường trái đi xuống phía Nam."
     },
     {
      "name": "The Manor Ramparts",
@@ -185,9 +185,9 @@
      "tips": [
       "Đường lên Ogham Manor; mở waypoint trước khi vào."
      ],
-     "layout": "Hình chữ U: mở về Tây Nam thì lối ra ở Bắc/Đông Bắc",
-     "boss_tell": "Lối vào Ogham Manor là cầu thang (stairs); chạy Tây Nam gặp cụt = pattern bị lật",
-     "trick": "Gallows (xác treo) cho Support gem"
+     "layout": "Map hình chữ U: nếu map mở về Tây Nam thì lối ra ở phía Bắc hoặc Đông Bắc.",
+     "boss_tell": "Cầu thang là lối vào Ogham Manor; đi Tây Nam mà gặp đường cụt thì map đang bị lật hướng.",
+     "trick": "Chỗ xác treo (Gallows) có Support gem."
     },
     {
      "name": "Ogham Manor",
@@ -202,9 +202,9 @@
       "Boss cuối Act 1: Count Geonor."
      ],
      "boss": "Count Geonor",
-     "layout": "3 tầng: mỗi tầng đi NGƯỢC hướng tầng trước, vị trí cầu thang giống nhau",
-     "boss_tell": "Candlemass tầng 1 ở tường Bắc (ĐB/TB) · Count Geonor ở dưới thang máy sau cầu tầng 3",
-     "trick": "Giết Geonor xong chạy checkpoint Candlemass rồi diệt nốt"
+     "layout": "Có 3 tầng: tầng sau đi ngược hướng tầng trước, cầu thang tầng nào cũng ở cùng một chỗ.",
+     "boss_tell": "Candlemass ở tầng 1, sát tường Bắc; Count Geonor ở dưới thang máy, sau cây cầu tầng 3.",
+     "trick": "Giết Geonor xong thì quay lại Checkpoint Candlemass để diệt nốt."
     }
    ]
   },
@@ -220,9 +220,9 @@
       "Boss Rathbreaker; theo đường tới đoàn caravan."
      ],
      "boss": "Rathbreaker",
-     "layout": "Town nghiêng hướng nào thì bám tường hướng đó (map chữ Z)",
-     "boss_tell": "Tìm hẻm canyon hẹp dẫn vào arena Rathbreaker, thường chéo điểm start",
-     "trick": "Zone XP tốt; không thấy thì cứ bám tường bất kỳ"
+     "layout": "Map hình chữ Z: town quay về hướng nào thì bám tường hướng đó.",
+     "boss_tell": "Tìm hẻm núi hẹp dẫn vào arena Rathbreaker, thường nằm chéo với chỗ spawn.",
+     "trick": "Zone này farm XP tốt; lạc đường thì cứ bám một bên tường."
     },
     {
      "name": "Ardura Caravan",
@@ -230,8 +230,8 @@
      "tips": [
       "Town di động Act 2 — chọn điểm đến trên bản đồ caravan."
      ],
-     "layout": "Town: ưu tiên kháng Fire/Lightning, mua gem Lightning/Fire",
-     "trick": "Cold res ít cần ở Act 2 (trừ Chimera)"
+     "layout": "Town Act 2: ưu tiên mua đồ có kháng Fire/Lightning và gem Lightning/Fire.",
+     "trick": "Act 2 ít cần Cold Res, trừ lúc đánh boss Chimera."
     },
     {
      "name": "Mawdun Quarry",
@@ -239,9 +239,9 @@
      "tips": [
       "Đi xuyên qua để tới Mawdun Mine."
      ],
-     "layout": "Hình S/Z từ trên xuống, 2 khu mở nối bằng cầu; gặp checkpoint = có cầu cần qua",
-     "boss_tell": "Cầu + checkpoint cuối dẫn xuống Mawdun Mine; cầu cụt là bẫy",
-     "trick": "Phân vân thì bám tường"
+     "layout": "Map hình chữ S/Z từ trên xuống, 2 khu rộng nối bằng cầu; thấy Checkpoint là sắp tới cầu phải qua.",
+     "boss_tell": "Cầu có Checkpoint ở cuối dẫn xuống Mawdun Mine; cầu cụt là đường giả.",
+     "trick": "Không biết đi đâu thì cứ bám tường."
     },
     {
      "name": "Mawdun Mine",
@@ -250,9 +250,9 @@
       "Boss: Rudja, the Dread Engineer."
      ],
      "boss": "Rudja, the Dread Engineer",
-     "layout": "Map hình thoi: spawn góc dưới, boss ở góc trên → cứ đi hướng BẮC",
-     "boss_tell": "Rudja luôn ở nửa Bắc; bám tường, hướng lên trên",
-     "trick": "Nhóm xanh + checkpoint reset được (≥5 quái xanh = XP tốt) · nâng Fire Res, né bom quay"
+     "layout": "Map hình thoi: spawn ở góc dưới, boss ở góc trên, nên cứ đi lên phía Bắc.",
+     "boss_tell": "Rudja luôn ở nửa trên map; bám tường và đi lên.",
+     "trick": "Nhóm quái xanh cạnh Checkpoint farm lại được; cộng thêm Fire Res và né bom lăn."
     },
     {
      "name": "Traitor's Passage",
@@ -266,9 +266,9 @@
       "Barya dùng để vào Trial of the Sekhemas (Ascendancy)."
      ],
      "boss": "Balbala, the Traitor",
-     "layout": "Đi ngược hướng cửa vào làm kim chỉ nam tới Halani Gates; Six Sisters (cầu chữ C) = gần cuối",
-     "boss_tell": "Cột Decree of Imprisonment (sách lore) ở ngã ba: theo GIẤY NIÊM VÀNG trên tường tới Balbala",
-     "trick": "Six Sisters gần start → arena Balbala nằm vòng về gần cửa vào"
+     "layout": "Đi ngược hướng cổng vào là hướng về Halani Gates; thấy cầu chữ C Six Sisters là gần cuối map.",
+     "boss_tell": "Thấy cột sách Decree ở ngã ba → đi theo giấy niêm vàng dán tường là vào phòng Balbala.",
+     "trick": "Gặp cầu chữ C gần đầu map thì phòng Balbala nằm vòng về gần cổng vào."
     },
     {
      "name": "The Halani Gates",
@@ -276,9 +276,9 @@
      "tips": [
       "Cổng chính của sa mạc; mở waypoint."
      ],
-     "layout": "Hành lang hẹp: đi ngược hướng cửa vào, theo cầu là tới",
-     "boss_tell": "Boss đánh Lightning nặng: Lightning Res >50%, mang Topaz Charm",
-     "trick": "Lần đầu chỉ cần popup, bỏ qua thoại Asala; Esc → Respawn về town"
+     "layout": "Hành lang hẹp: đi ngược hướng cổng vào, cứ theo cây cầu là tới.",
+     "boss_tell": "Boss đánh Lightning rất mạnh: nên có Lightning Res trên 50% và mang Topaz Charm.",
+     "trick": "Lần đầu tới đây chỉ cần đi qua, bỏ qua thoại của Asala; Esc → Respawn để về town."
     },
     {
      "name": "Keth",
@@ -292,9 +292,9 @@
       "Kabala nằm dưới hầm (underground pit) — optional nhưng có +2 điểm."
      ],
      "boss": "Kabala, Constrictor Queen",
-     "layout": "Spawn ở các góc hình vuông giữa map; lối ra thường góc đối diện; chạy dọc rìa",
-     "boss_tell": "Tile hình ĐẦU ở 1/3 trên: Kabala ở trái/phải nó · checkpoint cạnh nóc tòa tròn chôn nửa (minimap như mặt giận)",
-     "trick": "Chạm checkpoint exit rồi teleport checkpoint về start, chạy rìa còn lại"
+     "layout": "Spawn ở góc khu vuông giữa map; lối ra thường ở góc đối diện; cứ chạy dọc rìa.",
+     "boss_tell": "Tile hình cái đầu ở phần trên map: Kabala nằm bên trái hoặc phải nó; Checkpoint cạnh mái nhà tròn bị chôn nửa.",
+     "trick": "Chạm Checkpoint lối ra, nhảy về Checkpoint đầu map, rồi chạy nốt bên rìa còn lại."
     },
     {
      "name": "The Lost City",
@@ -302,9 +302,9 @@
      "tips": [
       "Dẫn tới Buried Shrines."
      ],
-     "layout": "2 khối chữ nhật nối cầu chữ V (ở rìa trái/phải khối 1); sang khối 2 chạy ngược hướng vào",
-     "boss_tell": "Tile lối vào Buried Shrines có hoa văn hình CÁNH, thường ở góc khối 2",
-     "trick": "Sarcophagus cho Spirit Gem · bỏ qua scarab Ninth Treasure (đau)"
+     "layout": "2 khu chữ nhật nối bằng cầu chữ V; qua khu thứ 2 thì chạy ngược hướng lúc bước vào.",
+     "boss_tell": "Lối vào Buried Shrines là tile có hoa văn hình cánh, thường ở góc khu thứ 2.",
+     "trick": "Quan tài cho Spirit Gem; bỏ qua con scarab Ninth Treasure vì nó đánh rất đau."
     },
     {
      "name": "Buried Shrines",
@@ -318,9 +318,9 @@
       "Boss: Azarian, the Forsaken Son. Chọn nhẫn bù đúng kháng đang thiếu."
      ],
      "boss": "Azarian, the Forsaken Son",
-     "layout": "Qua cầu Nam→Bắc: đi lên, boss ở cực Bắc · Bắc→Nam: boss hướng Đông",
-     "boss_tell": "Tile hình VƯƠNG MIỆN hướng Đông Bắc, thường sau cầu chữ V/cầu dài",
-     "trick": "Elemental Offering: chọn nhẫn kháng đang thiếu (Ruby/Sapphire/Topaz)"
+     "layout": "Qua cầu từ Nam lên Bắc: boss ở tận cùng phía Bắc. Qua cầu từ Bắc xuống Nam: boss ở hướng Đông.",
+     "boss_tell": "Tile hình vương miện quay về Đông Bắc, thường nằm sau cầu chữ V hoặc cầu dài.",
+     "trick": "Ở Elemental Offering, chọn nhẫn cho loại kháng đang thiếu: Ruby, Sapphire hoặc Topaz."
     },
     {
      "name": "Mastodon Badlands",
@@ -328,8 +328,8 @@
      "tips": [
       "Tìm lối vào The Bone Pits."
      ],
-     "layout": "Không có quy luật: bám tường đối diện tường waypoint tới Bone Pits",
-     "trick": "Lướt qua nhanh; Effigy cạnh checkpoint cho gem"
+     "layout": "Không có hướng cố định: bám tường đối diện với tường có Waypoint để tới Bone Pits.",
+     "trick": "Chạy lướt cho nhanh; Effigy cạnh Checkpoint cho gem."
     },
     {
      "name": "The Bone Pits",
@@ -338,9 +338,9 @@
       "Boss Iktab & Ekbab — rơi Sun Clan Relic (cần cho Relic Altar)."
      ],
      "boss": "Iktab & Ekbab",
-     "layout": "Qua vòm xương, đi THẲNG cùng hướng tới tường đối diện: boss gần như thẳng hàng cửa vào",
-     "boss_tell": "Tìm khe hở vào phòng boss trên tường xa",
-     "trick": "Hyena rớt relic: reset checkpoint nếu cần"
+     "layout": "Qua vòm xương rồi đi thẳng tới tường đối diện: boss gần như thẳng hàng với cổng vào.",
+     "boss_tell": "Tìm khe hở trên tường phía xa, đó là lối vào phòng boss.",
+     "trick": "Hyena rớt relic; chưa rớt thì reset Checkpoint để farm lại."
     },
     {
      "name": "Valley of the Titans",
@@ -353,9 +353,9 @@
      "tips": [
       "Cần đủ 2 relic (Bone Pits + Keth). Bonus charm đổi được ở altar."
      ],
-     "layout": "Chạy rìa ngoài: 3 Ancient Seal cạnh checkpoint; seal thứ 3 có thể ở rìa hẻm giữa",
-     "boss_tell": "Camera zoom out + checkpoint biểu tượng bàn tay đỏ = gần cổng Titan Grotto",
-     "trick": "Đủ 3 seal thì checkpoint-teleport tới Titan Grotto · tìm waypoint + Medallion cho quest Amrit"
+     "layout": "Chạy theo rìa ngoài: 3 Ancient Seal nằm cạnh Checkpoint; seal thứ 3 đôi khi ở rìa hẻm giữa map.",
+     "boss_tell": "Camera tự zoom xa và thấy Checkpoint có hình bàn tay đỏ nghĩa là gần cổng Titan Grotto.",
+     "trick": "Đủ 3 seal thì nhảy Checkpoint tới Titan Grotto; nhớ lấy Waypoint và Medallion cho quest Amrit."
     },
     {
      "name": "The Titan Grotto",
@@ -364,9 +364,9 @@
       "Boss: Zalmarath, the Colossus."
      ],
      "boss": "Zalmarath, the Colossus",
-     "layout": "Đi tới đầu xa nhất của hình chữ nhật: cầu thang dài dẫn tới Zalmarath",
-     "boss_tell": "Xác định hướng map mở ra ở đầu zone rồi cứ đi hướng đó",
-     "trick": "Zone XP kém: chạy nhanh · né slam: đứng 12h pha 1, 3h pha 2"
+     "layout": "Đi tới đầu xa nhất của map chữ nhật: cầu thang dài ở đó dẫn tới Zalmarath.",
+     "boss_tell": "Xem đầu zone mở ra hướng nào, rồi cứ đi theo hướng đó.",
+     "trick": "Zone này XP kém nên chạy nhanh; né slam: phase 1 đứng hướng 12 giờ, phase 2 đứng hướng 3 giờ."
     },
     {
      "name": "Deshar",
@@ -379,9 +379,9 @@
      "tips": [
       "Xác Fallen Dekhara thường nằm dọc đường chính — nhớ nhặt thư."
      ],
-     "layout": "2 khối: hoang vắng rồi khu nhiều toà nhà; lối ra ở rìa xa nhất khối 2",
-     "boss_tell": "Xác chiến binh Dekhara (+2 điểm Weapon Set) nằm chân 1 toà nhà (thường phía Nam)",
-     "trick": "Cần ≥ lv23; kiểm tra chân từng toà nhà"
+     "layout": "Đi qua khu hoang trước, rồi tới khu nhiều nhà; lối ra ở rìa xa nhất của khu nhiều nhà.",
+     "boss_tell": "Xác Fallen Dekhara (+2 điểm Weapon Set) nằm dưới chân một tòa nhà, thường ở phía Nam.",
+     "trick": "Nên từ level 23 trở lên; nhìn dưới chân từng tòa nhà để tìm xác."
     },
     {
      "name": "Path of Mourning",
@@ -389,9 +389,9 @@
      "tips": [
       "Leo lên The Spires of Deshar."
      ],
-     "layout": "Các toà tròn nối cầu hẹp; lối ra thường ở phía đối diện",
-     "boss_tell": "Mẫu 3-3-3: qua 3 toà → cầu chéo lên → lặp lại",
-     "trick": "Zone XP kém: giữ trục giữa, lao nhanh"
+     "layout": "Các tòa nhà tròn nối nhau bằng cầu hẹp; lối ra thường ở phía đối diện cổng vào.",
+     "boss_tell": "Đi theo nhịp 3: qua 3 tòa nhà, qua cầu chéo lên, rồi lặp lại.",
+     "trick": "Zone này XP kém: cứ giữ đường giữa và chạy thẳng cho nhanh."
     },
     {
      "name": "The Spires of Deshar",
@@ -405,9 +405,9 @@
       "Shrine nằm trong zone, dễ bỏ sót — mở map tìm biểu tượng shrine."
      ],
      "boss": "Tor Gul, the Defiler",
-     "layout": "Tor Gul thường thẳng hàng, đối diện cửa vào",
-     "boss_tell": "Tile 'chữ G' (cầu dưới + phải) = Sisters of Garukhan (+10% Lightning Res)",
-     "trick": "Tìm checkpoint Tor Gul TRƯỚC khi bấm Sisters (spawn bầy quái lightning)"
+     "layout": "Tor Gul thường nằm thẳng hàng, đối diện cổng vào.",
+     "boss_tell": "Tile hình chữ G (có cầu ở dưới và bên phải) là shrine Sisters of Garukhan (+10% Lightning Res).",
+     "trick": "Tìm Checkpoint của Tor Gul trước khi bấm shrine Sisters, vì bấm xong sẽ ra một bầy quái Lightning."
     },
     {
      "name": "The Dreadnought",
@@ -416,18 +416,18 @@
       "Boss cuối Act 2: Jamanra, the Abomination. Kiểm tra kháng trước khi vào."
      ],
      "boss": "Jamanra, the Abomination",
-     "layout": "Tuyến tính theo đoàn tàu: đi ngược hướng cửa vào tới đầu kia",
-     "boss_tell": "Jamanra ở cuối đoàn tàu",
-     "trick": "Reset checkpoint để farm XP nếu cần"
+     "layout": "Đường đi dọc theo đoàn tàu: cứ đi ngược hướng cổng vào tới đầu kia.",
+     "boss_tell": "Jamanra đứng ở cuối đoàn tàu.",
+     "trick": "Cần thêm XP thì reset Checkpoint để farm lại nhóm quái."
     },
     {
      "name": "Dreadnought Vanguard",
      "rewards": [],
      "tips": [
-      "Khu cuối Act 2: tuyến tính, 'cứ chịu khó' — leap slam để skip nếu có."
+      "Khu cuối Act 2, đường đi thẳng; có Leap Slam thì dùng để nhảy qua đoạn nguy hiểm."
      ],
-     "layout": "Tuyến tính: đi ngược hướng cửa vào tới đầu kia, không rẽ nhiều",
-     "trick": "Leap slam để skip đoạn nguy hiểm nếu có"
+     "layout": "Đường đi thẳng: cứ đi ngược hướng cổng vào tới đầu kia, gần như không phải rẽ.",
+     "trick": "Có Leap Slam thì dùng để nhảy qua mấy đoạn nguy hiểm."
     }
    ]
   },
@@ -442,9 +442,9 @@
      "tips": [
       "Zone đầu Act 3, đi tới Ziggurat Encampment."
      ],
-     "layout": "Hình chữ nhật tuyến tính: đi ngược hướng cửa vào tới tường xa, chạy dọc tường tìm Ziggurat Encampment",
-     "boss_tell": "Azak Campfire: checkpoint cạnh chòi lá xanh to, 2 rare gác rương Lesser Jeweller's Orb (trái/phải cổng Encampment)",
-     "trick": "Rootdredge (Foul Ritual) ở 1/3 đầu zone cho gem lv9"
+     "layout": "Map chữ nhật: đi ngược hướng cổng vào tới tường xa, rồi chạy dọc tường tìm Ziggurat Encampment.",
+     "boss_tell": "Azak Campfire là Checkpoint cạnh căn chòi lá xanh to; 2 con Rare canh rương Lesser Jeweller's Orb cạnh cổng.",
+     "trick": "Rootdredge (Foul Ritual) ở đoạn đầu map, giết được gem level 9."
     },
     {
      "name": "Ziggurat Encampment",
@@ -457,7 +457,7 @@
      "tips": [
       "Town Act 3. Lựa chọn của Servi đổi lại được ở màn hình Passive (1.0)."
      ],
-     "layout": "Town Act 3: check vendor, resist & rune"
+     "layout": "Town Act 3: ghé vendor, kiểm tra kháng và rune."
     },
     {
      "name": "Jungle Ruins",
@@ -471,9 +471,9 @@
       "Silverfist là gorilla boss trong zone — +2 điểm."
      ],
      "boss": "Mighty Silverfist",
-     "layout": "Bám tường tới phía đối diện; lối Infested Barrens ở tường đối diện, Silverfist hay ở 1/3 trên",
-     "boss_tell": "Gwendolyn Albright chỉ hướng Infested Barrens lên minimap",
-     "trick": "Thấy waypoint Venom Crypts chưa vào: checkpoint tới Barrens lấy waypoint trước"
+     "layout": "Bám tường tới phía đối diện: lối vào Infested Barrens ở đó; Silverfist hay ở phần trên map.",
+     "boss_tell": "Gwendolyn Albright sẽ chỉ hướng Infested Barrens trên Minimap.",
+     "trick": "Thấy Waypoint Venom Crypts mà chưa vào thì cứ đi tiếp tới Barrens lấy Waypoint trước."
     },
     {
      "name": "The Venom Crypts",
@@ -481,18 +481,18 @@
      "tips": [
       "Lấy Corpse-snake Venom cho Servi."
      ],
-     "layout": "Chưa có quy luật: bám lối chính",
-     "trick": "Vào sau khi đã giết Silverfist"
+     "layout": "Không có hướng cố định: cứ đi theo lối chính.",
+     "trick": "Nên vào đây sau khi đã giết Silverfist."
     },
     {
      "name": "Infested Barrens",
      "rewards": [],
      "tips": [
-      "Rìa ngoài chứa checkpoint của Chimeral Wetlands / Azak Bog / Matlan Waterways; tag hết rồi mới vào."
+      "Checkpoint của Chimeral Wetlands, Azak Bog và Matlan Waterways nằm ở rìa ngoài; chạm hết rồi mới vào."
      ],
-     "layout": "Chạy rìa ngoài, checkpoint nằm ở rìa; Azak Bog ở cuối cầu dài có checkpoint",
-     "boss_tell": "Matlan Waterways cạnh waypoint · Chimeral Wetlands ở rìa không dấu hiệu",
-     "trick": "Tag hết checkpoint trước khi vào zone con; làm Azak Bog xong WP về"
+     "layout": "Chạy theo rìa ngoài, Checkpoint nằm ở rìa; Azak Bog ở cuối cây cầu dài có Checkpoint.",
+     "boss_tell": "Matlan Waterways nằm cạnh Waypoint; lối Chimeral Wetlands nằm ở rìa và không có dấu hiệu gì.",
+     "trick": "Chạm hết Checkpoint trước khi vào các zone con; xong Azak Bog thì dùng Waypoint quay về."
     },
     {
      "name": "Chimeral Wetlands",
@@ -506,9 +506,9 @@
       "Boss: Xyclucian, the Chimera. Temple of Chaos = cách Ascend thứ 2."
      ],
      "boss": "Xyclucian, the Chimera",
-     "layout": "Bám tường ngoài; cửa Machinarium/arena Xyclucian luôn quay hướng TÂY, Temple of Chaos hướng BẮC",
-     "boss_tell": "Thấy arena trước: vào Machinarium lấy waypoint rồi WP về tìm Temple of Chaos",
-     "trick": "Hướng bám tường trái/phải khác nhau mỗi seed — thử cả hai"
+     "layout": "Bám tường ngoài; cửa Machinarium và arena Xyclucian luôn quay về hướng Tây, Temple of Chaos quay về Bắc.",
+     "boss_tell": "Gặp arena trước thì vào Machinarium lấy Waypoint, rồi Waypoint về tìm Temple of Chaos.",
+     "trick": "Mỗi lần vào map, nên bám tường trái hay phải sẽ khác nhau: cứ thử cả hai."
     },
     {
      "name": "Jiquani's Machinarium",
@@ -522,9 +522,9 @@
       "Cần Small Soul Core để mở cửa phòng Blackjaw."
      ],
      "boss": "Blackjaw, the Remnant",
-     "layout": "Theo đường chính; Soul Core hiện trên vùng đã khám phá",
-     "boss_tell": "Lối Sanctum thẳng hàng từ đầu khu 2; Blackjaw ở rìa trái/phải xa",
-     "trick": "Soul Core đổi chỗ khi reset checkpoint"
+     "layout": "Đi theo đường chính; Soul Core sẽ hiện ra ở phần map đã đi qua.",
+     "boss_tell": "Lối vào Sanctum nằm thẳng hàng từ đầu khu thứ 2; Blackjaw ở rìa trái hoặc phải phía xa.",
+     "trick": "Reset Checkpoint thì Soul Core sẽ đổi chỗ."
     },
     {
      "name": "Jiquani's Sanctum",
@@ -533,9 +533,9 @@
       "Boss: Zicoatl, Warden of the Core."
      ],
      "boss": "Zicoatl, Warden of the Core",
-     "layout": "2 khu đối xứng gương: mỗi khu 1 Generator ở cuối + 1 Medium Soul Core",
-     "boss_tell": "Cấp điện cả 2 khu để mở boss Zicoatl",
-     "trick": "Soul Core cuối không thấy: chạm checkpoint cạnh Generator → Esc Respawn (Core spawn gần, hiện dấu ! xanh) — đừng mang Core khi respawn kẻo mất"
+     "layout": "2 khu giống hệt nhau nhưng ngược chiều: mỗi khu có 1 Generator ở cuối và 1 Medium Soul Core.",
+     "boss_tell": "Phải cấp điện cho cả 2 khu thì mới mở được boss Zicoatl.",
+     "trick": "Không thấy Soul Core cuối: đứng cạnh Generator, Esc → Respawn at Checkpoint, Core sẽ hiện dấu ! xanh (đừng cầm Core sẵn kẻo mất)."
     },
     {
      "name": "The Azak Bog",
@@ -549,9 +549,9 @@
       "+30 Spirit thứ 2 của campaign — tuyệt đối không bỏ."
      ],
      "boss": "Ignagduk, the Bog Witch",
-     "layout": "Chia map 4 ô: Ignagduk ở ô TRÊN-PHẢI (ĐB); bám tường Đông",
-     "boss_tell": "Hết Fire Res thì tìm effigy ritual",
-     "trick": "Boss cho +30 Spirit — đáng làm"
+     "layout": "Chia map thành 4 ô: Ignagduk ở ô trên bên phải (Đông Bắc); cứ bám tường phía Đông.",
+     "boss_tell": "Thiếu Fire Res thì tìm effigy của ritual để lấy thêm.",
+     "trick": "Boss cho +30 Spirit, rất đáng làm."
     },
     {
      "name": "The Matlan Waterways",
@@ -559,8 +559,8 @@
      "tips": [
       "Kích hoạt cần gạt để rút nước, mở đường Drowned City."
      ],
-     "layout": "Đứng đúng Pressure Plate để hạ nước sang platform kế",
-     "trick": "Từ 0.5 nối thẳng với Azak Bog · mang Fire Res"
+     "layout": "Đứng lên đúng Pressure Plate để hạ mực nước, rồi nhảy sang platform tiếp theo.",
+     "trick": "Từ bản 0.5, zone này nối thẳng với Azak Bog; nhớ mang Fire Res."
     },
     {
      "name": "The Drowned City",
@@ -568,9 +568,9 @@
      "tips": [
       "Có lối tới Apex of Filth và The Molten Vault."
      ],
-     "layout": "2 khối vuông nối bởi chỗ bị phục kích; sau đó rẽ phải/trái tới Apex of Filth",
-     "boss_tell": "Molten Vault ở góc dưới xa khối 1 hoặc bên phải khối 2",
-     "trick": "Học zone này = học luôn Utzaal (cùng map)"
+     "layout": "2 khu vuông nối nhau ở chỗ bị phục kích; qua đó rẽ trái hoặc phải để tới Apex of Filth.",
+     "boss_tell": "Molten Vault nằm ở góc dưới xa của khu 1, hoặc bên phải khu 2.",
+     "trick": "Nhớ layout map này là nhớ luôn Utzaal, vì hai zone dùng chung một map."
     },
     {
      "name": "The Molten Vault",
@@ -584,7 +584,7 @@
       "Bàn Reforging giúp đổi 3 món cùng loại lấy 1 món mới."
      ],
      "boss": "Mektul, the Forgemaster",
-     "layout": "Hầm phụ lấy Reforging Bench, vào từ Drowned City"
+     "layout": "Hầm phụ để lấy Reforging Bench, lối vào nằm trong Drowned City."
     },
     {
      "name": "Apex of Filth",
@@ -593,9 +593,9 @@
       "Boss: The Queen of Filth."
      ],
      "boss": "The Queen of Filth",
-     "layout": "Từ waypoint lên bục giữa có Lore Book → qua vòm tới checkpoint → rẽ 'trái' qua cầu nhỏ lên khu chính",
-     "boss_tell": "Queen of Filth ở tường trên cùng, góc xa trái/phải",
-     "trick": "Hái 3 nấm cho Cook (flask lv40)"
+     "layout": "Từ Waypoint lên bục giữa có Lore Book, qua vòm tới Checkpoint, rồi rẽ trái qua cầu nhỏ vào khu chính.",
+     "boss_tell": "Queen of Filth ở sát tường trên cùng, góc xa bên trái hoặc bên phải.",
+     "trick": "Hái 3 cây nấm mang về cho Cook để nhận flask level 40."
     },
     {
      "name": "Temple of Kopec",
@@ -604,9 +604,9 @@
       "Boss: Ketzuli, High Priest of the Sun."
      ],
      "boss": "Ketzuli, High Priest of the Sun",
-     "layout": "Tam giác: cửa lên tầng ở 1 trong 3 góc — kiểm tra từng góc",
-     "boss_tell": "Tầng 2: có khe nứt chắn → cửa boss cùng hướng qua khe; không có → kiểm 2 góc còn lại",
-     "trick": "Sau boss: chuẩn bị portal, rời khi Alva nói 'Wait' để skip animation"
+     "layout": "Map hình tam giác: cửa lên tầng nằm ở 1 trong 3 góc, cứ kiểm tra lần lượt từng góc.",
+     "boss_tell": "Tầng 2: có khe nứt chắn đường thì cửa boss nằm cùng hướng với khe đó; không có thì xem 2 góc còn lại.",
+     "trick": "Giết boss xong, đặt sẵn Portal; Alva vừa nói 'Wait' thì đi ra để bỏ qua animation."
     },
     {
      "name": "Utzaal",
@@ -614,9 +614,9 @@
      "tips": [
       "Thành phố quá khứ — đi tới Aggorat."
      ],
-     "layout": "Cùng bản đồ Drowned City (quá khứ): arena Viper Napuatzi ở chỗ phục kích",
-     "boss_tell": "Đường tới arena lát đá phẳng đặc trưng; xong rẽ trái/phải tìm Aggorat (sai thì quay lại đối diện)",
-     "trick": "Vaal Goliath rớt tim hiến tế"
+     "layout": "Cùng map với Drowned City nhưng ở thời quá khứ; arena Viper Napuatzi nằm ngay chỗ bị phục kích.",
+     "boss_tell": "Đường tới arena lát đá phẳng, dễ nhận ra; xong rẽ trái hoặc phải tìm Aggorat, sai thì quay lại rẽ hướng kia.",
+     "trick": "Vaal Goliath rớt tim hiến tế (Sacrificial Heart)."
     },
     {
      "name": "Aggorat",
@@ -629,9 +629,9 @@
      "tips": [
       "Nhặt Sacrificial Heart từ quái Vaal trong quá khứ."
      ],
-     "layout": "Nghe tiếng 'Atziri' → bục thờ → đi thẳng qua vòm có checkpoint; rồi rẽ (hướng sai là cụt) và lên",
-     "boss_tell": "Checkpoint trên đường phẳng dẫn cầu thang dài tới Black Chambers",
-     "trick": "Tim hiến tế (+2 điểm Weapon Set): rẽ phải sau checkpoint"
+     "layout": "Nghe tiếng gọi 'Atziri' thì tới bục thờ, đi thẳng qua vòm có Checkpoint; sau đó rẽ (hướng sai là đường cụt) rồi đi lên.",
+     "boss_tell": "Checkpoint nằm trên đường phẳng, dẫn tới cầu thang dài vào Black Chambers.",
+     "trick": "Tim hiến tế (+2 điểm Weapon Set) nằm bên phải, sau Checkpoint."
     },
     {
      "name": "The Black Chambers",
@@ -640,9 +640,9 @@
       "Boss cuối Act 3: Doryani's Triumph."
      ],
      "boss": "Doryani's Triumph",
-     "layout": "3 khu nối cầu, arena Doryani đối diện cửa vào; giữ trục giữa, cửa vào làm đường tâm",
-     "boss_tell": "Checkpoint cạnh cầu lớn thứ 2; checkpoint cuối dẫn tới Doryani",
-     "trick": "Đi trái trước rồi thẳng theo hướng vào; không được thì rẽ phải"
+     "layout": "3 khu nối nhau bằng cầu; arena Doryani nằm đối diện cổng vào. Cứ đi giữa, theo hướng cổng vào.",
+     "boss_tell": "Có Checkpoint cạnh cây cầu lớn thứ 2; Checkpoint cuối cùng dẫn tới Doryani.",
+     "trick": "Đi bên trái trước rồi đi thẳng theo hướng lúc vào; không được thì thử rẽ phải."
     }
    ]
   },
@@ -657,7 +657,7 @@
      "tips": [
       "Town Act 4 — dùng thuyền để đi các đảo."
      ],
-     "layout": "Town Act 4: check vendor, lên thuyền tới từng đảo"
+     "layout": "Town Act 4: ghé vendor, rồi lên thuyền đi từng đảo."
     },
     {
      "name": "Isle of Kin",
@@ -665,9 +665,9 @@
      "tips": [
       "Đảo đầu tiên của Act 4."
      ],
-     "layout": "Rời bến đi NGƯỢC hướng; chạm tường thì bám tường dẫn xa lối ra",
-     "boss_tell": "Lối Volcanic Warrens ở tường xa nhất so với điểm start",
-     "trick": "Beast Pen cho gem · Book of Specialisation từ 0.4 chuyển sang Dark Mists (Journey's End)"
+     "layout": "Rời bến tàu và đi ngược hướng lúc tới; gặp tường thì bám tường đi tiếp về phía lối ra.",
+     "boss_tell": "Lối vào Volcanic Warrens nằm ở bức tường xa nhất so với chỗ spawn.",
+     "trick": "Beast Pen cho gem; từ bản 0.4, Book of Specialisation nằm ở Dark Mists (Journey's End)."
     },
     {
      "name": "Volcanic Warrens",
@@ -675,9 +675,9 @@
      "tips": [
       "Boss khu này sau khi cứu Matiki (có thể thay đổi theo league)."
      ],
-     "layout": "Dài & ngoằn ngoèo: boss ở phía đối diện cửa vào",
-     "boss_tell": "Volcanic Nest sau checkpoint, thẳng hàng cửa vào",
-     "trick": "Bỏ Shrine Room (không đáng)"
+     "layout": "Map dài và ngoằn ngoèo: boss ở phía đối diện cổng vào.",
+     "boss_tell": "Volcanic Nest nằm sau Checkpoint, thẳng hàng với cổng vào.",
+     "trick": "Bỏ qua Shrine Room, không đáng vào."
     },
     {
      "name": "Kedge Bay",
@@ -685,9 +685,9 @@
      "tips": [
       "Đảo có boss phụ; mở waypoint."
      ],
-     "layout": "Dễ: theo đường chính sang phía bên kia",
-     "boss_tell": "Phòng phụ có checkpoint bên ngoài; tàu bỏ hoang có rương rare",
-     "trick": "Rush thì bỏ Smuggler's Stash & tàu"
+     "layout": "Dễ đi: cứ theo đường chính sang phía bên kia.",
+     "boss_tell": "Phòng phụ có Checkpoint ở ngoài cửa; con tàu bỏ hoang có rương Rare.",
+     "trick": "Đang chạy nhanh thì bỏ qua Smuggler's Stash và con tàu."
     },
     {
      "name": "Journey's End",
@@ -701,9 +701,9 @@
       "Quay lại Journey's End sau khi giải cứu để gặp Omniphobia."
      ],
      "boss": "Omniphobia, Fear Manifest",
-     "layout": "Đi tới phía XA NHẤT so với cửa vào; map tự đẩy đúng hướng",
-     "boss_tell": "Nhánh phụ là content thêm, đừng rẽ",
-     "trick": "Hoàn thành Dark Mists (hạ Omniphobia) = +2 Weapon Set (từ 0.4)"
+     "layout": "Đi tới phía xa nhất so với cổng vào; đường đi tự dẫn đúng hướng.",
+     "boss_tell": "Các nhánh rẽ chỉ là khu phụ, đừng rẽ vào.",
+     "trick": "Xong Dark Mists và giết Omniphobia thì được +2 điểm Weapon Set (từ bản 0.4)."
     },
     {
      "name": "Whakapanu Island",
@@ -714,12 +714,12 @@
       }
      ],
      "tips": [
-      "Bài học phòng thủ đổi được sau này."
+      "Giết Great White One lấy Shark Fin để đổi bài học phòng thủ sau này."
      ],
      "boss": "Great White One",
-     "layout": "Phức tạp, cần nhiều tell — coi như zone cày XP",
-     "boss_tell": "Mục tiêu: tìm lối vào Singing Caverns",
-     "trick": "Bỏ Great White One (thường không đáng)"
+     "layout": "Map rối, không có hướng cố định; coi như chỗ farm XP.",
+     "boss_tell": "Việc chính ở đây là tìm lối vào Singing Caverns.",
+     "trick": "Bỏ qua Great White One, thường không đáng đánh."
     },
     {
      "name": "Singing Caverns",
@@ -728,9 +728,9 @@
       "Boss Diamora, Song of Death; Humming Pearl đổi nhẫn/amulet rare."
      ],
      "boss": "Diamora, Song of Death",
-     "layout": "Hình tròn/thoi: boss Diamora ở phía đối diện (trái/phải/giữa)",
-     "boss_tell": "Beckoning Clam đối diện Egg Cave (Rare rớt Support gem)",
-     "trick": "Humming Pearl → Rog đổi amulet rare"
+     "layout": "Map tròn hoặc hình thoi: boss Diamora ở phía đối diện cổng vào (trái, phải hoặc giữa).",
+     "boss_tell": "Beckoning Clam nằm đối diện Egg Cave; con Rare ở đó rớt Support gem.",
+     "trick": "Đưa Humming Pearl cho Rog để đổi lấy amulet Rare."
     },
     {
      "name": "Abandoned Prison",
@@ -743,9 +743,9 @@
      "tips": [
       "Chapel nằm trong nhà tù."
      ],
-     "layout": "4 layout cố định, không có mẹo gọn — học tells",
-     "boss_tell": "Mục tiêu: lối vào Solitary Confinement",
-     "trick": "Goddess of Justice cần Chapel Key (quái rớt) cho buff flask"
+     "layout": "Có 4 kiểu layout cố định, không có mẹo ngắn gọn; cứ nhớ dấu hiệu của từng kiểu.",
+     "boss_tell": "Việc chính ở đây là tìm lối vào Solitary Confinement.",
+     "trick": "Goddess of Justice cần Chapel Key (quái rớt) để mở, cho buff flask."
     },
     {
      "name": "Solitary Confinement",
@@ -754,8 +754,8 @@
       "Boss The Prisoner — vào sau Abandoned Prison."
      ],
      "boss": "The Prisoner",
-     "layout": "Tuyến tính: bám tường nơi sóng đập vào",
-     "boss_tell": "Boss The Prisoner ở cuối"
+     "layout": "Đường đi thẳng: bám theo bên tường có sóng biển đập vào.",
+     "boss_tell": "Boss The Prisoner ở cuối đường."
     },
     {
      "name": "Eye of Hinekora",
@@ -768,8 +768,8 @@
      "tips": [
       "Silent Hall ở cuối zone, dễ bỏ qua."
      ],
-     "layout": "Phễu rắn, khó lạc; qua 3 phòng thử thách",
-     "boss_tell": "Sau phòng 3 rẽ đôi: 1 hướng Silent Hall (+5% Max Mana), 1 hướng Halls of the Dead"
+     "layout": "Đường đi hẹp dần như cái phễu, khó lạc; đi qua 3 phòng thử thách.",
+     "boss_tell": "Sau phòng 3 đường tách làm đôi: 1 hướng tới Silent Hall (+5% Max Mana), hướng kia tới Halls of the Dead."
     },
     {
      "name": "Halls of the Dead",
@@ -795,9 +795,9 @@
       "Hoàn thành 3 Test of Strength để lấy 3 tattoo vĩnh viễn."
      ],
      "boss": "Yama the White",
-     "layout": "Hình chữ nhật dọc 9:16: 3 Hinekora Totem ở các góc, bám TƯỜNG TRÁI",
-     "boss_tell": "Yama ở cuối, tiếp tục dọc hình chữ nhật sau totem thứ 3",
-     "trick": "Totem cho tattoo kháng/attribute vĩnh viễn"
+     "layout": "Map chữ nhật dựng đứng: 3 Hinekora Totem nằm ở các góc, cứ bám tường bên trái.",
+     "boss_tell": "Yama ở cuối map; qua totem thứ 3 thì đi tiếp dọc theo map.",
+     "trick": "Mỗi totem cho 1 tattoo kháng hoặc chỉ số vĩnh viễn."
     },
     {
      "name": "Shrike Island",
@@ -806,9 +806,9 @@
       "Boss Scourge of the Skies."
      ],
      "boss": "Scourge of the Skies",
-     "layout": "Cực tuyến tính: đường tự dẫn tới cuối",
-     "boss_tell": "Boss Scourge of the Skies ở cuối đường dài",
-     "trick": "Corpse Nest cạnh checkpoint có Torn Map Piece"
+     "layout": "Đường đi rất thẳng, cứ đi theo là tới cuối.",
+     "boss_tell": "Boss Scourge of the Skies ở cuối con đường dài.",
+     "trick": "Corpse Nest cạnh Checkpoint có Torn Map Piece."
     },
     {
      "name": "Trial of the Ancestors",
@@ -816,8 +816,8 @@
      "tips": [
       "Dùng Silver Coin của Yama, sau đó nói chuyện với Hinekora."
      ],
-     "layout": "Sau khi hạ Yama mới vào",
-     "boss_tell": "Hoàn thành để lấy Book of Specialisation"
+     "layout": "Chỉ vào được sau khi đã giết Yama.",
+     "boss_tell": "Hoàn thành trial để lấy Book of Specialisation."
     },
     {
      "name": "Arastas",
@@ -826,9 +826,9 @@
       "Chuông 3 Exalted + 3 Regal — làm trước khi gặp boss."
      ],
      "boss": "Torvian",
-     "layout": "Ra khỏi town, bám tường TRÊN: gặp checkpoint → chuông (3 Exalted) · chuông đối diện ridge (3 Regal) · về đường chính tới Torvian",
-     "boss_tell": "Arena Torvian ở cuối đường chính",
-     "trick": "4 layout, mỗi league chỉ 1"
+     "layout": "Ra khỏi town, bám tường trên: Checkpoint → chuông (3 Exalted) → chuông đối diện gờ đá (3 Regal) → về đường chính tới Torvian.",
+     "boss_tell": "Arena Torvian ở cuối đường chính.",
+     "trick": "Có 4 kiểu layout, nhưng mỗi league chỉ dùng 1 kiểu."
     },
     {
      "name": "Excavation",
@@ -836,8 +836,8 @@
      "tips": [
       "Khu phụ trước Ngakanu."
      ],
-     "layout": "Chọn 1 tường bám tới boss; 2 khối lớn nối bằng ô vuông nhỏ (có checkpoint)",
-     "boss_tell": "Qua ô giữa rồi kiểm rìa xa khối 2"
+     "layout": "Chọn 1 bên tường rồi bám tới boss; 2 khu lớn nối nhau bằng 1 ô vuông nhỏ có Checkpoint.",
+     "boss_tell": "Đi qua ô vuông ở giữa, rồi tìm ở rìa xa của khu thứ 2."
     },
     {
      "name": "Ngakanu",
@@ -845,8 +845,8 @@
      "tips": [
       "Đường tới Heart of the Tribe."
      ],
-     "layout": "Xuống thuyền → vào toà lớn → ra cổng hàng rào → bám biên map đi lên",
-     "boss_tell": "Biên map dẫn thẳng tới Heart of the Tribe"
+     "layout": "Xuống thuyền, vào tòa nhà lớn, đi ra cổng hàng rào, rồi bám mép map đi lên.",
+     "boss_tell": "Bám mép map là đi thẳng tới Heart of the Tribe."
     },
     {
      "name": "Heart of the Tribe",
@@ -854,8 +854,8 @@
      "tips": [
       "Khu cuối Act 4 (theo layout guide)."
      ],
-     "layout": "Luôn đi hướng BẮC; thấy checkpoint thì đi NGƯỢC hướng checkpoint",
-     "boss_tell": "Boss cuối Act 4 ở cuối đường"
+     "layout": "Luôn đi lên phía Bắc; thấy Checkpoint thì đi ngược hướng mà Checkpoint đang chỉ.",
+     "boss_tell": "Boss cuối Act 4 ở cuối đường."
     }
    ]
   },
@@ -886,23 +886,23 @@
   "Nhặt Waystone; ưu tiên tier cao (filter đã highlight T15+)"
  ],
  "general_tricks": [
-  "Esc bỏ qua thoại/cutscene; bấm NPC rồi Esc → Respawn at Checkpoint để skip bài hát/animation (Una, Lachlann...)",
-  "Chạm checkpoint rồi Esc → Respawn at Checkpoint = teleport nhanh về checkpoint gần nhất (reset nhóm xanh, tránh chạy lại)",
-  "Checkpoint ↔ checkpoint: sau khi tag checkpoint ở exit có thể teleport về start để chạy rìa còn lại",
-  "Gõ /hideout (gõ sẵn lúc đang portal) rồi waypoint ngược lại zone để reset nhanh",
-  "Ctrl+click vào waypoint/checkpoint (hoặc giữ nút waypoint) để tạo instance mới",
-  "Không biết đi đâu: bám tường ngoài, tránh khu giữa; lối ra thường ở phía ĐỐI DIỆN cửa vào",
-  "Map/Landscape Transparency (Options → Interface): tăng viền tường, giảm nền để nhìn hành lang rõ hơn",
-  "Minimap: tìm biểu tượng checkpoint/skull/lore book; tile lạ (cánh, vương miện, chữ G...) thường là điểm quan trọng",
-  "Theo checklist cộng đồng: phím U hiển thị hướng lối ra (kiểm tra keybind trong game)",
-  "Zone XP kém (Titan Grotto, Path of Mourning, Vanguard) thì chạy nhanh; zone XP tốt thì dọn nhóm xanh/rare"
+  "Bấm Esc để bỏ qua thoại; click NPC rồi Esc → Respawn at Checkpoint để bỏ qua bài hát hoặc animation (Una, Lachlann...).",
+  "Bấm Esc → Respawn at Checkpoint để bay về Checkpoint gần nhất, khỏi chạy ngược đường cụt.",
+  "Gặp Checkpoint lối ra thì chạm trước, rồi nhảy về Checkpoint đầu map để vét nốt bên còn lại.",
+  "Gõ /hideout rồi dùng Waypoint quay lại zone để reset map nhanh.",
+  "Giữ Ctrl + click vào cổng map hoặc Waypoint để tạo Instance mới.",
+  "Không biết đi đâu: bám tường ngoài, tránh giữa map; lối ra thường ở phía đối diện cổng vào.",
+  "Vào Options → Interface: tăng độ rõ viền tường Map, giảm Landscape Transparency để nhìn hành lang rõ hơn.",
+  "Nhìn Minimap tìm icon Checkpoint, đầu lâu, sách lore; tile lạ như cánh, vương miện, chữ G thường là điểm quan trọng.",
+  "Phím U hiện hướng lối ra trên map (kiểm tra lại phím này trong phần keybind).",
+  "Zone XP kém như Titan Grotto, Path of Mourning, Vanguard thì chạy nhanh; zone XP tốt thì dọn nhóm quái xanh và Rare."
  ],
  "map_tricks": [
-  "Map ngoài trời: lối ra/boss hay ở phía ĐỐI DIỆN điểm vào — bám 1 tường chạy hết rìa rồi mới vào giữa",
-  "Nhìn minimap: icon skull/rare, checkpoint, ritual/breach/expedition — ưu tiên đi qua chúng trên đường tới boss",
-  "Không cần dọn hết map: chỉ boss + nhóm rare/magic dày + mechanic đã mở (Ritual/Breach/Expedition)",
-  "Map gặp mod nguy hiểm/không muốn: mở portal ngay, về hideout đổi map thay vì cố",
-  "Ctrl+click waypoint/portal để tạo instance mới khi map bị lỗi hoặc muốn reset",
-  "Tăng Map/Landscape Transparency để thấy hành lang mở và vị trí boss gần hơn khi bật overlay"
+  "Map ngoài trời: lối ra và boss hay ở phía đối diện cổng vào; bám 1 tường chạy hết rìa rồi mới vào giữa.",
+  "Nhìn Minimap tìm icon đầu lâu, Rare, Checkpoint, Ritual, Breach, Expedition; tiện đường thì ghé qua.",
+  "Không cần dọn hết map: chỉ cần boss, nhóm Rare/xanh đông và mechanic đã mở (Ritual, Breach, Expedition).",
+  "Map có mod nguy hiểm thì mở Portal về Hideout đổi map khác, đừng cố đánh.",
+  "Giữ Ctrl + click Waypoint hoặc Portal để tạo Instance mới khi map bị lỗi hoặc muốn reset.",
+  "Tăng độ rõ viền Map và giảm Landscape Transparency để thấy hành lang và chỗ boss dễ hơn."
  ]
 }
