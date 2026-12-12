@@ -294,6 +294,8 @@ class App:
     def on_hotkey(self, name):  # hotkey thread
         if name == "evaluate":
             self.price_check_hotkey()
+        elif name == "hideout":
+            self.hideout_hotkey()
         elif name == "guide":
             self.ui(self.hud.toggle)
         elif name == "equip":
@@ -325,6 +327,21 @@ class App:
             self.ui(self.evaluate_clipboard, True)
         except Exception as e:
             log.exception("Ctrl+D price check: %s", e)
+
+    def hideout_hotkey(self):
+        """F5 while PoE 2 is focused: send Enter, /hideout, Enter to the game chat. Runs on the hotkey thread."""
+        try:
+            if not winutil.game_focused():
+                return
+            if time.time() - getattr(self, "_ho_last", 0) < 0.8:
+                return          # debounce: holding / double-tapping F5 must not spam chat
+            self._ho_last = time.time()
+            if winutil.send_chat_command("/hideout"):
+                log.info("F5: đã gửi /hideout")
+            else:
+                log.info("F5: bỏ qua /hideout (đang giữ Ctrl/Alt/Shift/Win hoặc PoE 2 không còn focus)")
+        except Exception as e:
+            log.exception("F5 hideout: %s", e)
 
     def _prewarm_trade(self):
         """Download GGG trade2 stat/static data (cached 7 days) so the first Ctrl+C is instant."""
@@ -394,7 +411,8 @@ class App:
         menu = pystray.Menu(
             M("Mở Dashboard", lambda: webbrowser.open(URL), default=True),
             M("Bật/tắt Zone Guide (%s)" % self.store.config["hotkeys"]["guide"], lambda: self.ui(self.hud.toggle)),
-            M("Soi giá item trong clipboard", lambda: self.ui(self.evaluate_clipboard, True)),
+            M("Soi giá item trong clipboard (%s trong game)" % (self.store.config["hotkeys"].get("evaluate") or "Ctrl+D"), lambda: self.ui(self.evaluate_clipboard, True)),
+            M("%s trong game: về Hideout (/hideout)" % (self.store.config["hotkeys"].get("hideout") or "F5"), lambda: None, enabled=False),
             M("Cập nhật giá + filter ngay", lambda: self.refresh_prices(True)),
             M(lambda item: "⬆ Cập nhật lên v%s & khởi động lại" % (self.updater.info.get("latest") or "?"),
               lambda: self.updater.apply(), visible=lambda item: bool(self.updater.info.get("available"))),
@@ -404,7 +422,8 @@ class App:
             pystray.Menu.SEPARATOR,
             M("Thoát", lambda: self.ui(self.quit)),
         )
-        self.tray = pystray.Icon("PoE2Companion", img, "PoE2 Companion", menu)
+        hk_ = self.store.config["hotkeys"]
+        self.tray = pystray.Icon("PoE2Companion", img, ("PoE2 Companion — %s soi giá · %s về Hideout" % (hk_.get("evaluate") or "Ctrl+D", hk_.get("hideout") or "F5"))[:127], menu)
         self.tray.run_detached()
 
     def quit(self):

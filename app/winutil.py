@@ -1,5 +1,5 @@
 """Small Win32 helpers via ctypes (no keyboard hooks, no input injection)."""
-import ctypes, threading, sys
+import ctypes, threading, sys, time
 from ctypes import wintypes
 from common import log
 
@@ -46,6 +46,8 @@ class HotkeyThread(threading.Thread):
         self.eval_combo = None
         self.eval_registered = False
         self.eval_warned = False
+        # v1.3.4: game-only hotkeys (evaluate = Ctrl+D, hideout = F5): name -> {id, combo, registered, warned}
+        self.game_only = {}
 
     def run(self):
         if not IS_WIN:
@@ -56,10 +58,13 @@ class HotkeyThread(threading.Thread):
                 continue   # disabled
             try:
                 mods, vk = parse_hotkey(combo)
-                if name == "evaluate":
-                    # v1.3.2: the price-check hotkey (Ctrl+D) is registered ONLY while PoE 2 is the foreground window,
-                    # so Chrome / VS Code / other apps keep their own Ctrl+D. Registration happens in the message loop below.
-                    self.eval_id, self.eval_combo = i, (mods, vk)
+                if name in ("evaluate", "hideout"):
+                    # v1.3.2 / v1.3.4: game-only hotkeys (Ctrl+D price check, F5 hideout) are registered ONLY while PoE 2
+                    # is the foreground window, so Chrome / VS Code / Explorer keep their own Ctrl+D / F5.
+                    # Registration happens in the message loop below.
+                    self.game_only[name] = {"id": i, "combo": (mods, vk), "registered": False, "warned": False}
+                    if name == "evaluate":
+                        self.eval_id, self.eval_combo = i, (mods, vk)
                     continue
                 if user32.RegisterHotKey(None, i, mods | MOD_NOREPEAT, vk):
                     self.ids[i] = name
@@ -86,21 +91,23 @@ class HotkeyThread(threading.Thread):
                 else:
                     user32.UnregisterHotKey(None, 99)
                     self.ids.pop(99, None)
-            elif msg.message == WM_APP + 3:  # register / unregister the game-only price-check hotkey
-                if self.eval_id is not None:
-                    if msg.wParam and not self.eval_registered:
-                        mods, vk = self.eval_combo
-                        if user32.RegisterHotKey(None, self.eval_id, mods | MOD_NOREPEAT, vk):
-                            self.ids[self.eval_id] = "evaluate"
-                            self.eval_registered = True
-                        elif not self.eval_warned:
-                            self.eval_warned = True
-                            log.warning("Không đăng ký được hotkey soi giá %s — app khác đang giữ phím này?",
-                                        self.hotkeys.get("evaluate"))
-                    elif not msg.wParam and self.eval_registered:
-                        user32.UnregisterHotKey(None, self.eval_id)
-                        self.ids.pop(self.eval_id, None)
-                        self.eval_registered = False
+            elif msg.message == WM_APP + 3:  # register / unregister the game-only hotkeys (Ctrl+D, F5)
+                for name, g in self.game_only.items():
+                    if msg.wParam and not g["registered"]:
+                        mods, vk = g["combo"]
+                        if user32.RegisterHotKey(None, g["id"], mods | MOD_NOREPEAT, vk):
+                            self.ids[g["id"]] = name
+                            g["registered"] = True
+                        elif not g["warned"]:
+                            g["warned"] = True
+                            log.warning("Không đăng ký được hotkey %s (%s) — app khác đang giữ phím này?",
+                                        self.hotkeys.get(name), name)
+                    elif not msg.wParam and g["registered"]:
+                        user32.UnregisterHotKey(None, g["id"])
+                        self.ids.pop(g["id"], None)
+                        g["registered"] = False
+                ev = self.game_only.get("evaluate")
+                self.eval_registered = bool(ev and ev["registered"])
             elif msg.message == WM_APP + 2:
                 break
         for i in list(self.ids):
@@ -111,9 +118,11 @@ class HotkeyThread(threading.Thread):
             user32.PostThreadMessageW(self.tid, WM_APP + 1, 1 if on else 0, 0)
 
     def set_eval(self, on):
-        """Register (on=True) or release the price-check hotkey. Called by the focus poll."""
-        if IS_WIN and self.tid and self.eval_id is not None and bool(on) != self.eval_registered:
-            user32.PostThreadMessageW(self.tid, WM_APP + 3, 1 if on else 0, 0)
+        """Register (on=True) or release the game-only hotkeys (Ctrl+D price check, F5 hideout). Called by the focus poll."""
+        if IS_WIN and self.tid and self.game_only:
+            want = bool(on)
+            if any(g["registered"] != want for g in self.game_only.values()):
+                user32.PostThreadMessageW(self.tid, WM_APP + 3, 1 if want else 0, 0)
 
     def stop(self):
         if IS_WIN and self.tid:
@@ -232,3 +241,79 @@ def send_copy():
     if sent != len(seq):
         log.warning("SendInput Ctrl+C: chỉ gửi được %s/%s sự kiện", sent, len(seq))
     return sent == len(seq)
+
+
+# ------------------------------------------------------------------ v1.3.4: F5 -> /hideout
+VK_RETURN, VK_F5 = 0x0D, 0x74
+KEYEVENTF_UNICODE = 0x0004
+
+
+def send_chat_command(cmd="/hideout"):
+    """Open PoE 2 chat (Enter), type `cmd` with KEYEVENTF_UNICODE (layout / Unikey / EVKey independent, clipboard
+    untouched) and send it (Enter). Returns False (nothing sent) if Ctrl / Alt / Shift / Win is held."""
+    if not IS_WIN:
+        return False
+    ULONG_PTR = ctypes.c_size_t
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
+
+    class _U(ctypes.Union):
+        _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT), ("hi", HARDWAREINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _anonymous_ = ("u",)
+        _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+
+    def vk_ev(vk, up=False):
+        i = INPUT()
+        i.type = INPUT_KEYBOARD
+        i.ki = KEYBDINPUT(vk, user32.MapVirtualKeyW(vk, 0), KEYEVENTF_KEYUP if up else 0, 0, INJECT_TAG)
+        return i
+
+    def uni_ev(ch, up=False):
+        i = INPUT()
+        i.type = INPUT_KEYBOARD
+        flags = KEYEVENTF_UNICODE | (KEYEVENTF_KEYUP if up else 0)
+        i.ki = KEYBDINPUT(0, ord(ch), flags, 0, INJECT_TAG)
+        return i
+
+    def send(seq):
+        arr = (INPUT * len(seq))(*seq)
+        n = user32.SendInput(len(seq), arr, ctypes.sizeof(INPUT))
+        if n != len(seq):
+            log.warning("SendInput: chỉ gửi được %s/%s sự kiện (err %s)", n, len(seq), ctypes.GetLastError())
+        return n == len(seq)
+
+    mods = (VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN)
+    # F5 may still be physically down (the hotkey swallowed its key-down): wait briefly for the release
+    t_end = time.monotonic() + 0.4
+    while _key_down(VK_F5) and time.monotonic() < t_end:
+        time.sleep(0.01)
+    # modifiers held would turn Enter / characters into shortcuts: wait briefly, otherwise abort
+    t_end = time.monotonic() + 0.4
+    while any(_key_down(m) for m in mods) and time.monotonic() < t_end:
+        time.sleep(0.01)
+    if any(_key_down(m) for m in mods):
+        return False
+    if not game_focused():
+        return False
+    ok = send([vk_ev(VK_RETURN), vk_ev(VK_RETURN, True)])
+    time.sleep(0.035)
+    seq = []
+    for ch in cmd:
+        seq += [uni_ev(ch), uni_ev(ch, True)]
+    ok = send(seq) and ok
+    time.sleep(0.025)
+    ok = send([vk_ev(VK_RETURN), vk_ev(VK_RETURN, True)]) and ok
+    return ok

@@ -12,7 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 APP_VERSION = VERSION
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
@@ -91,7 +91,7 @@ DEFAULT_CONFIG = {
     "guide_pos": [None, None],
     "guide_width": 380,
     # v1.3.2: price check = Ctrl+D (registered only while PoE 2 is focused; the app then sends Ctrl+C to copy the item)
-    "hotkeys": {"evaluate": "Ctrl+D", "guide": "Ctrl+Alt+Z", "equip": "Ctrl+Alt+E", "refresh": "Ctrl+Alt+R"},
+    "hotkeys": {"evaluate": "Ctrl+D", "hideout": "F5", "guide": "Ctrl+Alt+Z", "equip": "Ctrl+Alt+E", "refresh": "Ctrl+Alt+R"},
     "thresholds": {"divine_tier_div": 1.0, "high_ex": 25, "mid_ex": 4, "sell_ex": 3},
     "filter_waystone_min_tier": 15,
     "filter_min_trades": 3,
@@ -156,7 +156,7 @@ class Store:
     def _migrate(self):
         """v1.3.0: price check is triggered by plain Ctrl+C only (no Ctrl+Alt+C / Ctrl+Alt+D hotkey needed)."""
         c = self.config
-        if c.get("cfg_migrated") not in ("1.3.0", "1.3.2"):
+        if c.get("cfg_migrated") not in ("1.3.0", "1.3.2", "1.3.4"):
             hk = c.setdefault("hotkeys", {})
             if (hk.get("evaluate") or "") in ("", "Ctrl+Alt+D", "Ctrl+Alt+C"):
                 hk["evaluate"] = ""
@@ -165,12 +165,19 @@ class Store:
                 c["overlay_timeout_s"] = 25
             c["cfg_migrated"] = "1.3.0"
             log.info("Config migrate -> 1.3.0 (Ctrl+C price check, hotkey Soi do tat)")
-        if c.get("cfg_migrated") != "1.3.2":
+        if c.get("cfg_migrated") not in ("1.3.2", "1.3.4"):
             # v1.3.2: price check moves from auto-Ctrl+C to the Ctrl+D hotkey
             c.setdefault("hotkeys", {})["evaluate"] = "Ctrl+D"
             c["auto_eval_on_copy"] = False
             c["cfg_migrated"] = "1.3.2"
             log.info("Config migrate -> 1.3.2 (soi gia bang Ctrl+D)")
+        if c.get("cfg_migrated") == "1.3.2":
+            # v1.3.4: F5 -> /hideout (registered only while PoE 2 is focused). Only fills the missing key.
+            hk = c.setdefault("hotkeys", {})
+            if not (hk.get("hideout") or "").strip():
+                hk["hideout"] = "F5"
+            c["cfg_migrated"] = "1.3.4"
+            log.info("Config migrate -> 1.3.4 (F5 ve Hideout)")
 
     def save_config(self):
         with _lock:

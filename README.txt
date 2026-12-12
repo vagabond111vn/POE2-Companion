@@ -3,6 +3,7 @@ PoE2 Companion — overlay soi giá (kiểu Exiled Exchange 2) + loot filter gi�
 Khởi động : double-click shortcut "PoE2 Companion" trên Desktop (hoặc PoE2Companion.vbs)
 Dashboard : http://127.0.0.1:7920  (tray icon -> Mở Dashboard)
 Hotkeys   : Ctrl+D trên item  -> soi giá (chỉ khi cửa sổ PoE2 đang focus; app gửi Ctrl+C để copy item)
+            F5                -> về Hideout (/hideout), chỉ khi cửa sổ PoE2 đang focus
             Ctrl+Alt+Z        -> bật/tắt Zone Guide HUD
             Ctrl+Alt+E        -> lưu món vừa soi làm "đồ đang mặc" (để so sánh)
             Ctrl+Alt+R        -> cập nhật giá + loot filter ngay

@@ -11,6 +11,7 @@ Overlay soi giá (kiểu Exiled Exchange 2) + loot filter giá động + zone gu
 | Phím | Việc |
 |---|---|
 | **Ctrl+D** trên item | soi giá (chỉ khi cửa sổ PoE2 đang focus): app gửi Ctrl+C để copy item rồi hiện popup. Ngoài game Ctrl+D không bị chiếm |
+| **F5** | về Hideout: app gửi Enter, `/hideout`, Enter vào chat (chỉ khi cửa sổ PoE2 đang focus; ngoài game F5 vẫn là refresh). Chống bấm lặp 0.8s, không dùng clipboard |
 | Ctrl+Alt+Z | bật/tắt Zone Guide HUD |
 | Ctrl+Alt+E | lưu món vừa soi làm "đồ đang mặc" |
 | Ctrl+Alt+R | cập nhật giá + loot filter ngay |
