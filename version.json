@@ -1,6 +1,6 @@
 {
-  "version": "1.3.6",
+  "version": "1.3.7",
   "released_at": "2026-12-13",
   "min_python": "3.10",
-  "notes": "Sửa lỗi Ctrl+D không hiện popup sau khi đã bấm F5: F5 (/hideout) đặt kiểu tham số SendInput theo struct INPUT riêng của nó, nên lần Ctrl+D kế tiếp (gửi Ctrl+C) bị lỗi 'expected LP_INPUT instance instead of INPUT_Array_3'. Nay Ctrl+D và F5 dùng chung một struct INPUT."
+  "notes": "Ctrl+D với đồ Normal (trắng): tìm đúng base type (bỏ tiền tố chất lượng 'Superior'/'Exceptional') và rarity Normal trên trade2, thay vì tìm cả category với 'Any Non-Unique'. Popup hiện chip cố định 'Base: ...' + 'Rarity: Normal', vẫn bật/tắt được iLvl và Corrupted. Magic/Rare/Unique/Waystone và item Currency Exchange giữ nguyên. Giảm request trade2: mỗi lần soi giá tối đa 1 search + 1 fetch, cache kết quả 20 phút (lưu ra đĩa, dùng lại sau khi khởi động lại, gộp request trùng), tự giãn request theo header giới hạn của GGG và hiện thời gian chờ thay vì bị khoá 429; Unique có roll cao tự tích mod nhưng không tự tìm lại; bỏ tiền tố 'Expert' trên base Normal."
 }

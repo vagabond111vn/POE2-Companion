@@ -4,7 +4,7 @@ One PriceCheck object per copied item: parsed item facts, instant bulk price (po
 trade2 mod filters (matched against GGG /api/trade2/data/stats) and the live listings (trade2 search / exchange).
 No build scoring here - the popup is a pure price check.
 """
-import copy, json, math, re, threading, time, urllib.parse
+import copy, json, math, os, re, threading, time, urllib.parse
 
 from common import log
 from itemparser import parse_item, CURRENCY_CLASSES, _RULES, RANGE_RE, TAG_RE
@@ -39,6 +39,9 @@ EXTRA_WEIGHTS = {"flat_phys": 2.0, "flat_ele": 2.0, "lightning_dmg": 1.2, "cold_
                  "attack_dmg": 1.0, "melee_dmg": 1.0, "proj_dmg": 1.0, "armour_pct": 1.0, "evasion_pct": 1.0,
                  "life_leech": 1.0, "str": 0.8, "dex": 0.8, "int": 0.8, "mana": 0.6, "life_regen": 0.8, "block": 0.8}
 CLASS_DISPLAY = {"Quarterstaves": "Quarterstaff"}
+# v1.3.7: Normal items
+NORMAL_PREFIXES = ("Superior", "Exceptional", "Expert", "Overqualified", "Overqualitied")
+NORMAL_EXTRA_CLASSES = {"Flasks", "Charms", "Jewels", "Life Flasks", "Mana Flasks"}
 # v1.3.5: item classes that can never be Currency Exchange goods (equipment, jewels, waystones, tablets, charms...)
 NON_CX_CLASSES = set(CATEGORY) | {"Tablet", "Tablets", "Precursor Tablets", "Relics", "Sanctum Relics", "Jewels", "Charms"}
 NON_CX_RARITIES = {"Rare", "Unique", "Magic", "Normal"}
@@ -84,7 +87,7 @@ class PriceCheck:
         self.rolls_applied = False
         self.mods_dirty = False
         self.user_touched = False
-        if self.mode in ("unique", "rare", "waystone"):
+        if self.mode in ("unique", "rare", "waystone", "normal"):
             try:
                 self._build_mods()
                 if self.mode == "unique":
@@ -107,9 +110,52 @@ class PriceCheck:
             return "waystone"
         if rar == "Unique":
             return "unique"
+        # v1.3.7: Normal (white) equipment / jewellery / flasks / charms / jewels -> exact base + rarity Normal
+        if rar == "Normal" and (cls in CATEGORY or cls in NORMAL_EXTRA_CLASSES):
+            return "normal"
         if cls in CATEGORY:
             return "rare"
         return "other"
+
+    def normal_base(self):
+        """Clean GGG trade2 base type of a Normal item: clipboard shows quality prefixes ("Superior Heavy Belt",
+        "Exceptional Fierce Greathelm") that trade2 rejects as 'Unknown item base type'."""
+        b = (self.item["base"] or self.item["name"] or "").strip()
+        known = set()
+        try:
+            known = set(self.prices.trade2_types or ())
+            if not known:
+                # v1.3.7: trade2_types is only filled when the filter generator runs; read the cached list (no request)
+                import json as _json
+                from common import CACHE_DIR
+                with open(os.path.join(CACHE_DIR, "trade2_items.json"), encoding="utf-8") as f:
+                    d = _json.load(f)
+                def walk(x):
+                    if isinstance(x, dict):
+                        if isinstance(x.get("type"), str):
+                            known.add(x["type"])
+                        for v in x.values():
+                            walk(v)
+                    elif isinstance(x, list):
+                        for v in x:
+                            walk(v)
+                walk(d)
+        except Exception:
+            pass
+        if b in known:
+            return b
+        for pre in NORMAL_PREFIXES:
+            if b.startswith(pre + " "):
+                rest = b[len(pre) + 1:].strip()
+                if rest and (not known or rest in known):
+                    return rest
+        # unknown leading word (future quality tier names): drop words until the remainder is a known base
+        parts = b.split(" ")
+        for i in range(1, len(parts)):
+            cand = " ".join(parts[i:])
+            if known and cand in known:
+                return cand
+        return b
 
     def _values(self, text):
         nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", text)]
@@ -156,6 +202,10 @@ class PriceCheck:
                 rows.append(row)
         for i, r in enumerate(rows):
             r["i"] = i
+        # Normal items: implicit mods are listed for information only (never pre-checked)
+        if self.mode == "normal":
+            self.mods = rows
+            return
         # Rare / Magic: pre-check the few mods that matter most on the market (Exiled Exchange 2 does the same)
         if self.mode == "rare" and self.rar in ("Rare", "Magic"):
             cand = sorted([r for r in rows if r["kind"] == "explicit" and r["stat_id"] and r["weight"] >= 1.0],
@@ -316,6 +366,13 @@ class PriceCheck:
             if not it["unidentified"]:
                 q["name"] = it["name"]
             q["type"] = it["base"]
+        elif self.mode == "normal":
+            # v1.3.7: exact base type + rarity Normal (no broad category / nonunique search)
+            q["type"] = self.normal_base()
+            tf = {"rarity": {"option": "normal"}}
+            if o["ilvl_on"] and o["ilvl_min"]:
+                tf["ilvl"] = {"min": o["ilvl_min"]}
+            f["type_filters"] = {"filters": tf}
         elif self.mode in ("rare", "waystone", "other"):
             cat = CATEGORY.get(self.cls)
             tf = {}
@@ -416,14 +473,13 @@ class PriceCheck:
                 and self.item["ilvl"] is not None):
             try:
                 if self._apply_rolls() and self.checked_count():
-                    log.info("Price-check %s: roll cao -> tự tích %d mod, tìm lại", self.item["name"], self.checked_count())
+                    # v1.3.7: tick the near-max mods but do NOT fire a second search automatically (saves 1 search + 1 fetch);
+                    # the popup marks the criteria as changed so the user can press search when they want the filtered price.
+                    log.info("Price-check %s: roll cao -> tự tích %d mod (không tự tìm lại)", self.item["name"], self.checked_count())
                     with self.lock:
                         self.mods_dirty = True
-                        self.changed = False
+                        self.changed = True
                     self._notify()
-                    res = self._query(False)
-                    with self.lock:
-                        self.live = res
             except Exception as e:
                 log.warning("apply rolls: %s", e)
         with self.lock:

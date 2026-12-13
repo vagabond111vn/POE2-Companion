@@ -94,6 +94,11 @@ class PriceBook:
         self._trade_lock = threading.Lock()
         self._trade_next = 0.0    # earliest time of next trade2 request (rate limit)
         self._trade_block = 0.0   # 429 back-off deadline
+        # v1.3.7: proactive rate limiting from GGG headers + local request history per policy
+        self._rl_rules = {}       # policy -> [(max, period, penalty)]
+        self._rl_hist = {}        # policy -> [request timestamps]
+        self._rl_seen = {}        # policy -> (hits reported by server, time reported)
+        self._inflight = {}       # live_search key -> threading.Event (dedupe identical concurrent queries)
         self._ref_cache = None
         try:
             with open(LIVE_PATH, encoding="utf-8") as f:
@@ -523,45 +528,90 @@ class PriceBook:
             return None
         return r
 
+    @staticmethod
+    def _rl_policy(path):
+        p = path.split("?", 1)[0].lstrip("/")
+        return p.split("/", 1)[0] or "trade"
+
+    def _rl_wait(self, policy):
+        """Seconds to wait before the next request of this policy so that every GGG rule keeps >= 1 slot of headroom.
+        Uses the server-reported hit count per rule (covers other apps on the same IP) decayed by the time since."""
+        now = time.time()
+        wait = max(0.0, self._trade_next - now)
+        for mx, per, _pen, hits, t_seen in self._rl_rules.get(policy) or []:
+            cap = max(1, mx - 1)
+            age = now - t_seen
+            if hits >= cap and age < per:
+                # conservative: hits decay over the window; wait until the window has had time to free a slot
+                wait = max(wait, per - age + 0.3 if per <= 60 else min(per - age, 60) + 0.3)
+        # local history: protects the very first requests before any header was seen and bursts within one window
+        hist = [t for t in self._rl_hist.get(policy, []) if now - t < 3600]
+        self._rl_hist[policy] = hist
+        if len([t for t in hist if now - t < 10]) >= 4:
+            recent = sorted(t for t in hist if now - t < 10)
+            wait = max(wait, recent[-4] + 10 - now + 0.3)
+        return wait
+
+    def _rl_update(self, policy, h):
+        now = time.time()
+        try:
+            rules_h = h.get("X-Rate-Limit-Ip") or h.get("X-Rate-Limit-Account") or ""
+            state_h = h.get("X-Rate-Limit-Ip-State") or h.get("X-Rate-Limit-Account-State") or ""
+            rules = []
+            for rl in [x for x in rules_h.split(",") if x.strip()]:
+                mx, per, pen = [int(float(x)) for x in rl.split(":")[:3]]
+                rules.append([mx, per, pen])
+            states = []
+            for st in [x for x in state_h.split(",") if x.strip()]:
+                parts = [int(float(x)) for x in st.split(":")]
+                states.append((parts[0] if parts else 0, parts[2] if len(parts) >= 3 else 0))
+            if rules:
+                out = []
+                for i, (mx, per, pen) in enumerate(rules):
+                    hits, restr = states[i] if i < len(states) else (0, 0)
+                    out.append((mx, per, pen, hits, now))
+                    if restr > 0:
+                        self._trade_block = max(self._trade_block, now + restr)
+                        log.warning("trade2 %s: server báo đang bị hạn chế %ds", policy, restr)
+                self._rl_rules[policy] = out
+        except Exception as e:
+            log.debug("rate-limit headers: %s", e)
+
     def _trade_http(self, path, body=None):
+        policy = self._rl_policy(path)
         with self._trade_lock:
             now = time.time()
             if now < self._trade_block:
-                raise RuntimeError("Trade API đang giới hạn tốc độ, thử lại sau ~%ds" % int(self._trade_block - now + 1))
-            wait = self._trade_next - now
+                left = int(self._trade_block - now + 1)
+                raise RuntimeError("Trade API đang giới hạn tốc độ, thử lại sau ~%ds" % left)
+            wait = self._rl_wait(policy)
+            if wait > 8:
+                # v1.3.7: don't burn the last slot / don't queue long waits -> tell the user instead of risking a 429 lockout
+                raise RuntimeError("Trade API sắp chạm giới hạn tốc độ, thử lại sau ~%ds" % int(wait + 1))
             if wait > 0:
-                time.sleep(min(wait, 8))
+                time.sleep(wait)
             hdr = {"User-Agent": USER_AGENT, "Accept": "application/json"}
             data = None
             if body is not None:
                 data = json.dumps(body).encode("utf-8")
                 hdr["Content-Type"] = "application/json"
             req = urllib.request.Request(TRADE + path, data=data, headers=hdr)
+            self._rl_hist.setdefault(policy, []).append(time.time())
             try:
                 with urllib.request.urlopen(req, timeout=20) as r:
                     h = r.headers
                     out = json.loads(r.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
+                self._rl_update(policy, e.headers or {})
                 if e.code == 429:
-                    ra = float(e.headers.get("Retry-After") or 30)
-                    self._trade_block = time.time() + ra
-                    raise RuntimeError("Trade API giới hạn tốc độ (429), thử lại sau %ds" % ra)
+                    ra = float(e.headers.get("Retry-After") or 60)
+                    self._trade_block = max(self._trade_block, time.time() + ra)
+                    raise RuntimeError("Trade API giới hạn tốc độ (429), thử lại sau %ds" % int(ra))
                 if e.code in (401, 403):
                     raise RuntimeError("Trade API từ chối (HTTP %d — Cloudflare/chặn)" % e.code)
                 raise RuntimeError("Trade API lỗi HTTP %d" % e.code)
-            # respect the server's rate-limit state (rule "max:period:penalty" vs state "hits:period:restricted")
-            gap = 1.2
-            try:
-                rules = (h.get("X-Rate-Limit-Ip") or "").split(",")
-                states = (h.get("X-Rate-Limit-Ip-State") or "").split(",")
-                for rl, st in zip(rules, states):
-                    mx, per, _ = [int(x) for x in rl.split(":")]
-                    hits = int(st.split(":")[0])
-                    if mx - hits <= 1:
-                        gap = max(gap, min(per, 12))
-            except Exception:
-                pass
-            self._trade_next = time.time() + gap
+            self._rl_update(policy, h)
+            self._trade_next = time.time() + 1.0
             return out
 
     def _listing_ex(self, price):
@@ -645,7 +695,8 @@ class PriceBook:
         """Run a trade2 item search (cheapest first) and return deduplicated listings (one per account) + stats."""
         enc = urllib.parse.quote(league)
         best = None
-        for status in statuses:
+        # v1.3.7: one status only -> at most 1 search + 1 fetch per price check (no fallback search on the 2nd status)
+        for status in tuple(statuses)[:1]:
             body["query"]["status"] = {"option": status}
             s = self._trade_http("/search/poe2/" + enc, body)
             total = int(s.get("total") or 0)
@@ -843,13 +894,53 @@ class PriceBook:
         return res
 
     # ------------------------------------------------------------ generic live search with cache (price-check popup)
+    def _live_q_path(self):
+        return os.path.join(CACHE_DIR, "pricecheck_live.json")
+
+    def _load_live_q(self):
+        if getattr(self, "_live_q_loaded", False):
+            return
+        self._live_q_loaded = True
+        try:
+            with open(self._live_q_path(), encoding="utf-8") as f:
+                d = json.load(f)
+            now = time.time()
+            for k, v in (d or {}).items():
+                if isinstance(v, dict) and now - v.get("t", 0) < LIVE_TTL_S and k not in self.live_q:
+                    self.live_q[k] = v
+        except Exception:
+            pass
+
+    def _save_live_q(self):
+        try:
+            now = time.time()
+            d = {k: v for k, v in self.live_q.items() if not v.get("error") and now - v.get("t", 0) < LIVE_TTL_S}
+            tmp = self._live_q_path() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False)
+            os.replace(tmp, self._live_q_path())
+        except Exception as e:
+            log.debug("save pricecheck cache: %s", e)
+
     def live_search(self, key, runner, force=False):
-        """runner(league) -> result dict. Cached for LIVE_TTL_S (errors for LIVE_ERR_TTL_S). Blocking: call from a worker."""
+        """runner(league) -> result dict. Cached for LIVE_TTL_S (persisted across restarts; errors are not cached
+        except briefly). Identical concurrent queries share one request. Blocking: call from a worker."""
         league = self._trade_league()
         with self.live_lock:
+            self._load_live_q()
             c = self.live_q.get(key)
-        if c and not force and c.get("league") == league and time.time() - c["t"] < (LIVE_ERR_TTL_S if c.get("error") else LIVE_TTL_S):
+            ev = self._inflight.get(key)
+        if c and not force and c.get("league") == league and not c.get("error") and time.time() - c["t"] < LIVE_TTL_S:
             return dict(c, cached=True)
+        if ev is not None and not force:
+            ev.wait(30)
+            with self.live_lock:
+                c = self.live_q.get(key)
+            if c and c.get("league") == league:
+                return dict(c, cached=True)
+        mine = threading.Event()
+        with self.live_lock:
+            self._inflight[key] = mine
         res = {"t": time.time(), "league": league}
         try:
             if not league:
@@ -858,10 +949,22 @@ class PriceBook:
         except Exception as e:
             res["error"] = str(e)
             log.warning("Live trade2 (%s): %s", key[:60], e)
+        finally:
+            with self.live_lock:
+                if self._inflight.get(key) is mine:
+                    self._inflight.pop(key, None)
+            mine.set()
         with self.live_lock:
-            self.live_q[key] = res
+            if res.get("error"):
+                # keep a previous good result if we have one; never cache failures as the answer
+                old = self.live_q.get(key)
+                if old and not old.get("error") and time.time() - old.get("t", 0) < LIVE_TTL_S:
+                    return dict(old, cached=True, stale_error=res["error"])
+            else:
+                self.live_q[key] = res
             now = time.time()
             self.live_q = {k: v for k, v in self.live_q.items() if v.get("t", 0) > now - 3600}
+            self._save_live_q()
         return res
 
     def _live_query(self, name, base, status, corrupted):

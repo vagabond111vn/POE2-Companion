@@ -427,7 +427,12 @@ class EvalPopup:
         o = pc.opts
         self._chip("Corrupted: %s" % {"no": "Không", "yes": "Có", "any": "Bất kỳ"}[o["corrupted"]], o["corrupted"] != "any",
                    lambda: self._opt("corrupted"))
-        if pc.mode in ("rare", "waystone", "other") and o["ilvl_min"]:
+        if pc.mode == "normal":
+            # v1.3.7: fixed criteria, shown but not toggleable
+            for t in ("Base: %s" % pc.normal_base(), "Rarity: Normal"):
+                c = tk.Label(self.chips, text=t, fg=GOLD, bg="#3a2f12", font=(FONT, 8, "bold"), padx=8, pady=2)
+                c.pack(side="left", padx=(0, 6))
+        if pc.mode in ("rare", "waystone", "other", "normal") and o["ilvl_min"]:
             self._chip("iLvl ≥ %d" % o["ilvl_min"], o["ilvl_on"], lambda: self._opt("ilvl_on"))
         if pc.mode == "rare":
             self._chip("Base: %s" % pc.item["base"], o["base_on"], lambda: self._opt("base_on"))
@@ -498,6 +503,12 @@ class EvalPopup:
         if pc.busy:
             self.req_id = self.root.after(800, self._requery)
         elif pc.changed:
+            # v1.3.7: while GGG rate-limits us, don't auto-fire (it would only extend the lockout); keep the "changed" mark
+            try:
+                if pc.prices.live_blocked_for() > 0:
+                    return
+            except Exception:
+                pass
             pc.start_live(force=False)
 
     def _open_trade(self):
