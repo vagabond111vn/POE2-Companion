@@ -188,19 +188,11 @@ KEYEVENTF_KEYUP = 0x0002
 INPUT_KEYBOARD = 1
 INJECT_TAG = 0x50324343   # marks our own injected events
 
-
-def _key_down(vk):
-    return bool(user32.GetAsyncKeyState(vk) & 0x8000)
-
-
-def send_copy():
-    """Press Ctrl+C for the user (PoE 2 copies the hovered item). Only keys that are NOT physically held are
-    pressed/released by us, so a Ctrl the user is still holding is never released ("stuck Ctrl").
-    Returns False if Alt / Win / Shift are held (would turn Ctrl+C into another shortcut)."""
-    if not IS_WIN:
-        return False
-    if _key_down(VK_MENU) or _key_down(VK_LWIN) or _key_down(VK_RWIN) or _key_down(VK_SHIFT):
-        return False
+# v1.3.6: ONE shared SendInput struct set for both send_copy (Ctrl+D) and send_chat_command (F5).
+# Previously each function defined its own local INPUT class; F5 set user32.SendInput.argtypes to POINTER(its INPUT),
+# so the next Ctrl+D passed a different INPUT array type -> ctypes.ArgumentError
+# "expected LP_INPUT instance instead of INPUT_Array_N" and no popup until the app was restarted.
+if IS_WIN:
     ULONG_PTR = ctypes.c_size_t
 
     class KEYBDINPUT(ctypes.Structure):
@@ -214,13 +206,30 @@ def send_copy():
     class HARDWAREINPUT(ctypes.Structure):
         _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
 
-    class _U(ctypes.Union):
+    class _INPUTUNION(ctypes.Union):
         _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT), ("hi", HARDWAREINPUT)]
 
     class INPUT(ctypes.Structure):
         _anonymous_ = ("u",)
-        _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+        _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
 
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    user32.SendInput.restype = wintypes.UINT
+
+
+
+def _key_down(vk):
+    return bool(user32.GetAsyncKeyState(vk) & 0x8000)
+
+
+def send_copy():
+    """Press Ctrl+C for the user (PoE 2 copies the hovered item). Only keys that are NOT physically held are
+    pressed/released by us, so a Ctrl the user is still holding is never released ("stuck Ctrl").
+    Returns False if Alt / Win / Shift are held (would turn Ctrl+C into another shortcut)."""
+    if not IS_WIN:
+        return False
+    if _key_down(VK_MENU) or _key_down(VK_LWIN) or _key_down(VK_RWIN) or _key_down(VK_SHIFT):
+        return False
     def ev(vk, up=False):
         i = INPUT()
         i.type = INPUT_KEYBOARD
@@ -253,28 +262,6 @@ def send_chat_command(cmd="/hideout"):
     untouched) and send it (Enter). Returns False (nothing sent) if Ctrl / Alt / Shift / Win is held."""
     if not IS_WIN:
         return False
-    ULONG_PTR = ctypes.c_size_t
-
-    class KEYBDINPUT(ctypes.Structure):
-        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
-                    ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
-
-    class MOUSEINPUT(ctypes.Structure):
-        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
-                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
-
-    class HARDWAREINPUT(ctypes.Structure):
-        _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
-
-    class _U(ctypes.Union):
-        _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT), ("hi", HARDWAREINPUT)]
-
-    class INPUT(ctypes.Structure):
-        _anonymous_ = ("u",)
-        _fields_ = [("type", wintypes.DWORD), ("u", _U)]
-
-    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
-
     def vk_ev(vk, up=False):
         i = INPUT()
         i.type = INPUT_KEYBOARD

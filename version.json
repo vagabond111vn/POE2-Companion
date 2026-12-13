@@ -1,6 +1,6 @@
 {
-  "version": "1.3.5",
+  "version": "1.3.6",
   "released_at": "2026-12-13",
   "min_python": "3.10",
-  "notes": "Ctrl+D: item có trên Currency Exchange (currency, fragment, rune, essence, omen, soul core, catalyst, uncut/lineage gem, idol...) hiện giá Currency Exchange từ dữ liệu chính thức GGG (giá mỗi cái theo Ex/Chaos/Div, tổng cả stack, nguồn + giờ dữ liệu), không tự search trade; có nút 'Search Trade' nếu muốn tìm trade thủ công. Đồ Rare/Unique/Waystone vẫn soi trade như cũ."
+  "notes": "Sửa lỗi Ctrl+D không hiện popup sau khi đã bấm F5: F5 (/hideout) đặt kiểu tham số SendInput theo struct INPUT riêng của nó, nên lần Ctrl+D kế tiếp (gửi Ctrl+C) bị lỗi 'expected LP_INPUT instance instead of INPUT_Array_3'. Nay Ctrl+D và F5 dùng chung một struct INPUT."
 }
