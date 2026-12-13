@@ -9,6 +9,10 @@ Verified live 12 Dec 2026 (GET https://web.poecdn.com/api/currency-exchange/poe2
   * A, B are item metadata paths (e.g. Metadata/Items/Currency/CurrencyAddModToRare = Exalted Orb) -> names via RePoE.
   * volume_traded is both sides of all fills in the hour -> vol_B/vol_A = hourly VWAP of A in B.
   * lowest/highest_ratio = min/max market ratio seen in the hour (integer ratios like 1:40), NOT a live order book.
+v1.3.9: the public API has NO bid/ask depth and lags 1-2 hours, so spread prices are built from a wick-clamped
+  hourly band (outlier min/max fills are clamped to +-wick_pct around the VWAP), the BUY is placed ABOVE the likely
+  competing bid (band floor + queue_ticks) and the SELL BELOW the likely ask (band ceiling - queue_ticks), and
+  markets whose VWAP drifted >max_drift_pct vs the previous hours (price moving -> hourly data stale) are dropped.
 """
 import json, os, re, time, math, threading, urllib.request, urllib.error
 from common import CACHE_DIR, DATA_DIR, USER_AGENT, log
@@ -29,7 +33,8 @@ BASE_SHORT = {EX: "Ex", DIV: "Div", CHAOS: "Chaos"}
 
 DEFAULT_FLIP = {"capital": 100, "capital_unit": "ex", "min_units": 20, "min_vol_ex": 50, "slippage_pct": 1.0,
                 "gold_value_ex_per10k": 0, "history_h": 24, "interval_min": 15, "take_pct": 10, "min_margin_pct": 1.0,
-                "fee_mult": 1.0, "fee_overrides": {}, "capture_pct": 35, "max_range_pct": 150}
+                "fee_mult": 1.0, "fee_overrides": {}, "max_range_pct": 100,
+                "wick_pct": 6, "queue_ticks": 1, "max_drift_pct": 8, "leg_buffer_pct": 1.5}
 
 
 def _get(url, timeout=40):
@@ -222,6 +227,28 @@ class Flipper:
         mk = snap["markets"]
         return mk.get("%s|%s" % (a, b)) or mk.get("%s|%s" % (b, a))
 
+    def _drift(self, snap, a, b, x, c):
+        """(drift_fraction, n_prev_hours) of x's VWAP in this market vs the volume-weighted VWAP of the previous <=3 hours."""
+        cur = self._mk(snap, a, b)
+        if not cur:
+            return None, 0
+        v0 = self._px(cur, x)[0]
+        num = den = 0.0
+        n = 0
+        for k in (1, 2, 3):
+            s2 = self.snaps.get(snap["id"] - k * 3600)
+            m2 = s2 and self._mk(s2, a, b)
+            if not m2:
+                continue
+            v2, _, _, vx2, vy2, _ = self._px(m2, x)
+            if v2 and vx2 >= max(1.0, float(c["min_units"]) / 4):
+                num += v2 * vx2
+                den += vx2
+                n += 1
+        if not v0 or not den:
+            return None, 0
+        return v0 / (num / den) - 1, n
+
     def _base_rates(self, snap):
         """Ex value of Div/Chaos in this snapshot (VWAP of base|Ex)."""
         r = {EX: 1.0}
@@ -344,11 +371,13 @@ class Flipper:
             rng = (hi / lo - 1) * 100
             if rng > float(c["max_range_pct"]):
                 continue  # range dominated by a few off-price fills -> not a real, repeatable spread
-            k = float(c["capture_pct"]) / 100
-            buy = vwap * (lo / vwap) ** k if lo < vwap else vwap
-            sell = vwap * (hi / vwap) ** k if hi > vwap else vwap
-            if sell <= buy:
+            drift, nprev = self._drift(snap, a, b, x, c)
+            if drift is not None and abs(drift) * 100 > float(c["max_drift_pct"]):
+                continue  # price is moving fast: the hourly VWAP no longer says where the live order book is
+            buy, sell, lo_c, hi_c = _exec_prices(vwap, lo, hi, c)
+            if buy is None or sell <= buy:
                 continue
+            max_buy = round(_floor_tick(sell / (1 + (float(c["min_margin_pct"]) + float(c["slippage_pct"])) / 100), _tick(sell)), 6)
             # persistence over the previous 3 complete hours
             pers = 0
             for k in (1, 2, 3):
@@ -358,6 +387,8 @@ class Flipper:
                     v2, l2, h2, vx2, _, _ = self._px(m2, x)
                     if l2 and h2 and h2 / l2 - 1 >= 0.02 and vx2 >= c["min_units"] / 2:
                         pers += 1
+            if pers < 1:
+                continue  # v1.3.9: a spread seen in a single hour only is noise, not a repeatable edge
             budget_ex = min(user_cap, vol_ex * float(c["take_pct"]) / 100)
             # v1.3.8: whole units only. Pay ceil(qty*buy) base, receive floor(qty*sell) base; both integers >= 1.
             budget_b = _fl(budget_ex / br[base])          # whole base-currency units we can spend
@@ -384,7 +415,8 @@ class Flipper:
             g1, g2 = qty * fee_x, got_base * fee_b
             s = {"type": "spread", "item": self.name(x), "item_id": x, "base": BASE_SHORT[base], "base_id": base,
                  "pay_base": pay_base, "got_base": int(got_base), "profit_base": int(got_base - pay_base),
-                 "lo": lo, "hi": hi, "vwap": vwap, "buy": buy, "sell": sell, "range_pct": round(rng, 1),
+                 "lo": lo, "hi": hi, "lo_c": lo_c, "hi_c": hi_c, "vwap": vwap, "buy": buy, "sell": sell, "max_buy": max_buy,
+                 "drift_pct": round(drift * 100, 1) if drift is not None else None, "range_pct": round(rng, 1),
                  "margin_pct": round((sell / buy - 1) * 100, 2), "qty": qty, "vol_units": vx, "vol_ex": round(vol_ex, 1),
                  "liq": self._liq(vol_ex), "persist": pers, "gross_ex": (got_base - pay_base) * br[base],
                  "gold_buy": round(g1), "gold_sell": round(g2),
@@ -394,7 +426,11 @@ class Flipper:
                 continue
             risk = []
             if rng > 60:
-                risk.append("Biên độ giờ %.0f%% khá rộng: có thể do vài lệnh lệch giá — Alt-hover xem lệnh thật trước khi vào." % rng)
+                risk.append("Biên độ giờ %.0f%% khá rộng (có lệnh khớp lệch giá/wick): giá mua-bán đã kẹp về ±%g%% quanh giá TB, không dùng đỉnh/đáy wick." % (rng, float(c["wick_pct"])))
+            if drift is None:
+                risk.append("Chưa đủ dữ liệu 3 giờ trước để kiểm tra xu hướng giá.")
+            elif abs(drift) * 100 > float(c["max_drift_pct"]) / 2:
+                risk.append("Giá TB đang trôi %+.1f%% so với 3 giờ trước: sổ lệnh live có thể đã lệch so với dữ liệu giờ." % (drift * 100))
             if pers == 0:
                 risk.append("Spread chỉ xuất hiện trong giờ này, chưa lặp lại ở 3 giờ trước.")
             if lo < 1 or hi < 3:
@@ -404,11 +440,13 @@ class Flipper:
             s["risk"] = risk
             bn, xn = BASE_SHORT[base], self.name(x)
             s["steps"] = [
-                "Mở Currency Exchange: I Want = %s, I Have = %s. Đặt lệnh chờ mua %d %s, trả %d %s (≈ 1 %s = %s %s, thấp hơn giá TB giờ %s)." % (
-                    xn, bn, qty, xn, pay_base, bn, xn, _f(buy), bn, _f(vwap)),
-                "Khi khớp, đặt lệnh bán: I Want = %s, I Have = %s — bán %d %s lấy %d %s (≈ 1 %s = %s %s)." % (
-                    bn, xn, qty, xn, got_base, bn, xn, _f(sell), bn),
-                "Lặp lại khi giá còn nằm trong biên độ %s–%s %s/món; huỷ lệnh nếu giá TB đi ra ngoài." % (_f(lo), _f(hi), bn)]
+                "TRƯỚC KHI ĐẶT: mở Currency Exchange với I Want = %s, I Have = %s và xem MARKET RATIO (giá mua cao nhất đang có trong sổ lệnh thật). Giá đặt mua của anh phải ≥ giá đó + 1 bậc (đứng trên hàng chờ), và chỉ vào kèo nếu giá đặt ≤ %s %s/món; cao hơn thì hết lời → bỏ qua." % (
+                    bn, xn, _f(max_buy), bn),
+                "Đặt lệnh chờ mua: I Want = %s, I Have = %s — mua %d %s, trả %d %s (≈ 1 %s = %s %s: nhỉnh hơn đáy thực tế của giờ %s %s một bậc để đứng trên hàng chờ, TB giờ %s)." % (
+                    xn, bn, qty, xn, pay_base, bn, xn, _f(buy), bn, _f(lo_c), bn, _f(vwap)),
+                "Khi khớp, đặt lệnh bán: I Want = %s, I Have = %s — bán %d %s lấy %d %s (≈ 1 %s = %s %s, thấp hơn mức cao thực tế của giờ %s %s một bậc)." % (
+                    bn, xn, qty, xn, got_base, bn, xn, _f(sell), bn, _f(hi_c), bn),
+                "Lặp lại khi giá còn nằm trong biên độ %s–%s %s/món; huỷ lệnh nếu giá TB đi ra ngoài." % (_f(lo_c), _f(hi_c), bn)]
             out.append(s)
         out.sort(key=lambda s: (-(s["persist"] > 0), -(s["per10k"] or 0)))
         for i, s in enumerate(out):
@@ -435,8 +473,12 @@ class Flipper:
                 legs_units = [p1[3], p2[3], p3[3]]
                 if min(legs_vol) < c["min_vol_ex"] or min(legs_units) < c["min_units"]:
                     continue
-                f1 = p2[0] * p3[0] / p1[0]       # Ex -> x -> B -> Ex
-                f2 = p1[0] / (p2[0] * p3[0])     # Ex -> B -> x -> Ex
+                dr = [self._drift(snap, x, EX, x, c)[0], self._drift(snap, x, B, x, c)[0], self._drift(snap, B, EX, B, c)[0]]
+                if any(v is not None and abs(v) * 100 > float(c["max_drift_pct"]) for v in dr):
+                    continue  # a leg is moving fast -> hourly VWAPs of the 3 legs are not simultaneous prices
+                lb = float(c["leg_buffer_pct"]) / 100
+                f1 = p2[0] * (1 - lb) * p3[0] * (1 - lb) / (p1[0] * (1 + lb))       # Ex -> x -> B -> Ex
+                f2 = p1[0] * (1 - lb) / (p2[0] * (1 + lb) * p3[0] * (1 + lb))       # Ex -> B -> x -> Ex
                 for fac, d in ((f1, 1), (f2, 2)):
                     if fac - 1 <= float(c["min_margin_pct"]) / 100:
                         continue
@@ -451,16 +493,20 @@ class Flipper:
                     slip, gv = float(c["slippage_pct"]), float(c["gold_value_ex_per10k"] or 0)
                     fx, fb, fe = self.fee(x)[0], self.fee(B)[0], self.fee(EX)[0]
                     best = None
+                    if d == 1:       # effective prices incl. leg buffer (pay more / receive less on every leg)
+                        e1, e2, e3 = p1[0] * (1 + lb), p2[0] * (1 - lb), p3[0] * (1 - lb)
+                    else:
+                        e1, e2, e3 = p1[0] * (1 - lb), p2[0] * (1 + lb), p3[0] * (1 + lb)
                     if budget >= 1:
                         if d == 1:   # Ex -> X -> B -> Ex ; search whole number of X
-                            for qx in _scan(_fl(budget / p1[0])):
-                                cost = _ce(qx * p1[0])
+                            for qx in _scan(_fl(budget / e1)):
+                                cost = _ce(qx * e1)
                                 if cost > budget or cost < 1:
                                     continue
-                                qb = _fl(qx * p2[0])
+                                qb = _fl(qx * e2)
                                 if qb < 1:
                                     continue
-                                back = _fl(qb * p3[0])
+                                back = _fl(qb * e3)
                                 if back - cost < 1:
                                     continue
                                 gld = qx * fx + qb * fb + back * fe
@@ -468,14 +514,14 @@ class Flipper:
                                 if best is None or nt > best[0]:
                                     best = (nt, qx, qb, cost, back, gld)
                         else:        # Ex -> B -> X -> Ex ; search whole amount of B bought on leg 1
-                            for qb in _scan(_fl(budget / p3[0])):
-                                cost = _ce(qb * p3[0])
+                            for qb in _scan(_fl(budget / e3)):
+                                cost = _ce(qb * e3)
                                 if cost > budget or cost < 1:
                                     continue
-                                qx = _fl(qb / p2[0])
+                                qx = _fl(qb / e2)
                                 if qx < 1:
                                     continue
-                                back = _fl(qx * p1[0])
+                                back = _fl(qx * e1)
                                 if back - cost < 1:
                                     continue
                                 gld = qb * fb + qx * fx + back * fe
@@ -489,14 +535,14 @@ class Flipper:
                     cap_ex = cost
                     if d == 1:
                         route = "Ex → %s → %s → Ex" % (xn, bn)
-                        steps = ["Mua %d %s bằng %d Ex (1 %s ≈ %s Ex, giá TB giờ)." % (qx, xn, cost, xn, _f(p1[0])),
-                                 "Bán %d %s lấy %d %s (1 %s ≈ %s %s)." % (qx, xn, qb, bn, xn, _f(p2[0]), bn),
-                                 "Đổi %d %s về %d Ex (1 %s ≈ %s Ex)." % (qb, bn, back, bn, _f(p3[0]))]
+                        steps = ["Mua %d %s bằng %d Ex (1 %s ≈ %s Ex; TB giờ %s + đệm %g%% để đứng trên hàng chờ)." % (qx, xn, cost, xn, _f(e1), _f(p1[0]), lb * 100),
+                                 "Bán %d %s lấy %d %s (1 %s ≈ %s %s, đã trừ đệm)." % (qx, xn, qb, bn, xn, _f(e2), bn),
+                                 "Đổi %d %s về %d Ex (1 %s ≈ %s Ex, đã trừ đệm)." % (qb, bn, back, bn, _f(e3))]
                     else:
                         route = "Ex → %s → %s → Ex" % (bn, xn)
-                        steps = ["Đổi %d Ex lấy %d %s (1 %s ≈ %s Ex)." % (cost, qb, bn, bn, _f(p3[0])),
-                                 "Dùng %d %s mua %d %s (1 %s ≈ %s %s)." % (qb, bn, qx, xn, xn, _f(p2[0]), bn),
-                                 "Bán %d %s lấy %d Ex (1 %s ≈ %s Ex)." % (qx, xn, back, xn, _f(p1[0]))]
+                        steps = ["Đổi %d Ex lấy %d %s (1 %s ≈ %s Ex, đã cộng đệm)." % (cost, qb, bn, bn, _f(e3)),
+                                 "Dùng %d %s mua %d %s (1 %s ≈ %s %s, đã cộng đệm)." % (qb, bn, qx, xn, xn, _f(e2), bn),
+                                 "Bán %d %s lấy %d Ex (1 %s ≈ %s Ex, đã trừ đệm)." % (qx, xn, back, xn, _f(e1))]
                     vmin = min(legs_vol)
                     pers = 0
                     for k in (1, 2, 3):
@@ -521,7 +567,7 @@ class Flipper:
                     self._finish(s, c, br, cap_ex, gold)
                     if s["net_pct"] < float(c["min_margin_pct"]):
                         continue
-                    risk = ["Tính theo giá TB (VWAP) cùng 1 giờ: cần đặt lệnh chờ ở gần giá TB cả 3 chân; nếu khớp ngay theo giá xấu nhất trong giờ thì lời/lỗ ≈ %s%%." % (s["worst_pct"] if s["worst_pct"] is not None else "?")]
+                    risk = ["Tính theo giá TB (VWAP) cùng 1 giờ trừ đệm %g%%/chân: cần đặt lệnh chờ ở gần giá TB cả 3 chân; nếu khớp ngay theo giá xấu nhất trong giờ thì lời/lỗ ≈ %s%%." % (lb * 100, s["worst_pct"] if s["worst_pct"] is not None else "?")]
                     if s["liq"] == "Thấp":
                         risk.append("Một chân có khối lượng thấp — dễ kẹt hàng giữa chừng.")
                     if s["margin_pct"] > 30:
@@ -595,6 +641,40 @@ def _fl(x):
 
 def _ce(x):
     return int(math.ceil(x - _EPS))
+
+
+def _tick(p):
+    """Smallest sensible price step (base units per item): 1 for prices >= 10, else one decade below the leading digit."""
+    p = abs(float(p))
+    if p >= 10 or p <= 0:
+        return 1.0
+    return 10.0 ** (math.floor(math.log10(p)) - 1)
+
+
+def _ceil_tick(x, t):
+    return math.ceil(x / t - _EPS) * t
+
+
+def _floor_tick(x, t):
+    return math.floor(x / t + _EPS) * t
+
+
+def _exec_prices(vwap, lo, hi, c):
+    """v1.3.9 executable limit prices from an hourly band (price of x in base units).
+    1. clamp the raw min/max fills of the hour to +-wick_pct around the VWAP (outlier wicks are not tradable depth);
+    2. BUY = clamped floor rounded down to a price tick + queue_ticks (must sit ABOVE the likely competing bid, never below it);
+    3. SELL = clamped ceiling rounded up - queue_ticks (undercut the likely ask); both kept inside [floor..VWAP..ceiling].
+    Returns (buy, sell, lo_clamped, hi_clamped) or (None,)*4 when the band is too tight to leave a spread."""
+    w = float(c.get("wick_pct", 10)) / 100
+    q = max(0, int(c.get("queue_ticks", 1)))
+    lo_c, hi_c = max(lo, vwap * (1 - w)), min(hi, vwap * (1 + w))
+    lo_c, hi_c = min(lo_c, vwap), max(hi_c, vwap)
+    t = _tick(vwap)
+    buy = min(_floor_tick(lo_c, t) + q * t, vwap)
+    sell = max(_ceil_tick(hi_c, t) - q * t, vwap)
+    if buy <= 0 or sell <= buy:
+        return None, None, lo_c, hi_c
+    return round(buy, 6), round(sell, 6), lo_c, hi_c
 
 
 def _scan(n_max):
