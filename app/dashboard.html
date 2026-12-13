@@ -29,6 +29,10 @@ td img{width:22px;height:22px;vertical-align:middle;margin-right:6px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.w-table{max-height:520px;overflow:auto}
 .chk{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px dashed #222733;cursor:pointer}.chk.done span{color:var(--mut);text-decoration:line-through}
 .scroll{max-height:640px;overflow:auto}small{color:var(--mut)}code{background:#0b0d12;padding:1px 5px;border-radius:5px}
+/* v1.3.8: click item name in flip suggestions to copy */
+.cpn{cursor:pointer;border-bottom:1px dotted transparent;border-radius:3px;transition:color .12s,background .12s}
+.cpn:hover{color:var(--gold);background:#2a2412;border-bottom-color:var(--gold);text-decoration:underline}
+.cpn.copied{color:var(--green);background:#12361f}
 </style>
 </head>
 <body>
@@ -283,10 +287,34 @@ async function loadFlip(){FL=await get('/api/flipping');const r=FL,c=r.config;
  $('flWatch').innerHTML=r.watchlist.length?'<table><tr><th>Item</th><th>Mục tiêu</th><th>Hiện tại</th><th></th></tr>'+r.watchlist.map(w=>`<tr style="${w.hit?'background:#12361f':''}"><td>${w.hit?'🔔 ':''}${esc(w.name)}</td><td>${esc(w.dir)} ${w.target} ${w.unit}</td><td><b>${nf(w.current)}</b> ${w.unit} <small>${esc(w.src||'không có giá')}</small></td><td><button class=b onclick="post('/api/flipping/watch',{remove:${w.idx}}).then(loadFlip)">✕</button></td></tr>`).join('')+'</table>':'<span class=mut>Chưa theo dõi item nào.</span>';
  $('sCap').value=c.capital;$('sCapU').value=c.capital_unit;$('sVol').value=c.min_vol_ex;$('sUnits').value=c.min_units;$('sCapt').value=c.capture_pct;$('sSlip').value=c.slippage_pct;$('sTake').value=c.take_pct;$('sMin').value=c.min_margin_pct;$('sMult').value=c.fee_mult;$('sGv').value=c.gold_value_ex_per10k;
  renderSugg();renderRates();if(!$('cItem').value&&r.rates&&r.rates.length){$('cItem').value='Divine Orb';$('cCap').value=c.capital;$('cCapU').value=c.capital_unit;calcPick()}}
-function suggRow(s,i,kind){const head=kind==='A'?`${esc(s.item)} ⇄ ${s.base}`:esc(s.route);
+// v1.3.8: click an item name in the flip suggestions -> copy the clean item name
+const BASE_FULL={Ex:'Exalted Orb',Div:'Divine Orb',Chaos:'Chaos Orb'};
+const cpName=(n,c)=>`<span class="cpn" data-copy="${esc(c??n)}" title="Bấm để copy tên item">${esc(n)}</span>`;
+const cpBase=b=>BASE_FULL[b]?cpName(b,BASE_FULL[b]):esc(b);
+function suggNames(s,kind){const m=new Map();const add=(d,c)=>{if(d&&!m.has(d))m.set(d,c||d)};
+ add(s.item,s.item);const b=kind==='A'?s.base:s.via;if(BASE_FULL[b]){add(b,BASE_FULL[b]);add(BASE_FULL[b],BASE_FULL[b])}
+ for(const k in BASE_FULL){add(k,BASE_FULL[k]);add(BASE_FULL[k],BASE_FULL[k])}
+ return [...m].sort((a,b)=>b[0].length-a[0].length)}
+function linkNames(t,names){t=String(t??'');const wc=/[\p{L}\p{N}'’]/u;let out='',plain='',i=0;
+ const flush=()=>{out+=esc(plain);plain=''};
+ while(i<t.length){let hit=null;for(const [d,c] of names){if(t.startsWith(d,i)){const p=i>0?t[i-1]:'',n=t[i+d.length]||'';if(!(p&&wc.test(p))&&!(n&&wc.test(n))){hit=[d,c];break}}}
+  if(hit){flush();out+=cpName(hit[0],hit[1]);i+=hit[0].length}else{plain+=t[i];i++}}
+ flush();return out}
+function cpRoute(route,names){return String(route??'').split(' → ').map(p=>{p=p.trim();const h=names.find(x=>x[0]===p);return h?cpName(p,h[1]):esc(p)}).join(' → ')}
+function copyFallback(t){const a=document.activeElement,ta=document.createElement('textarea');let ok=false;ta.value=t;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:-9999px;opacity:0';document.body.appendChild(ta);
+ try{ta.select();ta.setSelectionRange(0,t.length);ok=document.execCommand('copy')}catch(e){ok=false}
+ ta.remove();if(a&&a.focus)try{a.focus({preventScroll:true})}catch(e){}return ok}
+async function copyText(t){if(navigator.clipboard&&window.isSecureContext){try{await navigator.clipboard.writeText(t);return true}catch(e){}}return copyFallback(t)}
+let cpTimer=null;
+document.addEventListener('click',async e=>{const el=e.target.closest&&e.target.closest('.cpn');if(!el)return;
+ e.preventDefault();e.stopPropagation();const name=el.dataset.copy||el.textContent.trim();const ok=await copyText(name);
+ if(!ok){toast('Không copy được, anh copy tay nhé: '+name);return}
+ document.querySelectorAll('.cpn.copied').forEach(x=>x.classList.remove('copied'));el.classList.add('copied');clearTimeout(cpTimer);cpTimer=setTimeout(()=>el.classList.remove('copied'),1200);
+ toast('Đã copy: '+name)},true);
+function suggRow(s,i,kind){const names=suggNames(s,kind);const head=kind==='A'?`${cpName(s.item)} ⇄ ${cpBase(s.base)}`:cpRoute(s.route,names);
  const meta=kind==='A'?`Mua ~${nf(s.buy)} → bán ~${nf(s.sell)} ${s.base}/món (giờ: ${nf(s.lo)}–${nf(s.hi)}, TB ${nf(s.vwap)}) · ${s.qty} món`:`Lệch giá ${s.margin_pct}% theo VWAP · nếu khớp giá xấu nhất trong giờ: ${s.worst_pct??'?'}%`;
  return `<details class="card" style="padding:10px;margin:6px 0"><summary style="cursor:pointer"><b>#${s.rank} ${head}</b> — lời <b class=ok>${nf(s.net_ex)} Ex</b> (${nf(s.net_div,3)} Div · ${s.net_pct}%) · vốn ${nf(s.capital_ex)} Ex · Gold <b>${Math.round(s.gold).toLocaleString('vi-VN')}</b> · <b class=warn>${s.per10k??'—'} Ex/10k Gold</b> · ${liqB(s.liq)} <small>KL ${nf(s.vol_ex)} Ex/giờ · lặp lại ${s.persist}/3 giờ trước</small></summary>
- <div style="margin-top:8px"><small>${meta}</small><ol>${s.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>${(s.risk||[]).map(x=>`<div class=warn>⚠ ${esc(x)}</div>`).join('')}
+ <div style="margin-top:8px"><small>${meta}</small><ol>${s.steps.map(x=>`<li>${linkNames(x,names)}</li>`).join('')}</ol>${(s.risk||[]).map(x=>`<div class=warn>⚠ ${esc(x)}</div>`).join('')}
  ${kind==='A'?`<button class=b onclick='toCalc(${JSON.stringify({item:s.item,base:s.base,buy:s.buy,sell:s.sell,cap:s.capital_ex}).replace(/'/g,"&#39;")})'>Mở trong máy tính</button>`:''}</div></details>`}
 function renderSugg(){const r=FL;if(!r.spread){$('flA').innerHTML=$('flB').innerHTML='<span class=mut>Chưa có dữ liệu.</span>';return}
  $('flA').innerHTML=r.spread.length?r.spread.slice(0,12).map((s,i)=>suggRow(s,i,'A')).join(''):'<span class=mut>Không có cặp nào đủ thanh khoản và đủ lời với ngưỡng hiện tại.</span>';

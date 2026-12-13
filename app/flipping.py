@@ -358,18 +358,35 @@ class Flipper:
                     v2, l2, h2, vx2, _, _ = self._px(m2, x)
                     if l2 and h2 and h2 / l2 - 1 >= 0.02 and vx2 >= c["min_units"] / 2:
                         pers += 1
-            cap_ex = min(user_cap, vol_ex * float(c["take_pct"]) / 100)
-            qty = math.floor(cap_ex / br[base] / buy)
-            if qty < 1:
+            budget_ex = min(user_cap, vol_ex * float(c["take_pct"]) / 100)
+            # v1.3.8: whole units only. Pay ceil(qty*buy) base, receive floor(qty*sell) base; both integers >= 1.
+            budget_b = _fl(budget_ex / br[base])          # whole base-currency units we can spend
+            if budget_b < 1:
                 continue
-            cap_ex = qty * buy * br[base]
-            got_base = qty * sell
-            g1 = qty * self.fee(x)[0]
-            g2 = got_base * self.fee(base)[0]
+            best = None
+            fee_x, fee_b = self.fee(x)[0], self.fee(base)[0]
+            slip, gv = float(c["slippage_pct"]), float(c["gold_value_ex_per10k"] or 0)
+            for q in _scan(_fl(budget_b / buy)):
+                pay = _ce(q * buy)
+                if pay > budget_b:
+                    continue
+                got = _fl(q * sell)
+                if pay < 1 or got - pay < 1:
+                    continue
+                cst = pay * br[base]
+                gld = q * fee_x + got * fee_b
+                nt = (got - pay) * br[base] - cst * slip / 100 - gld / 10000 * gv
+                if best is None or nt > best[0]:
+                    best = (nt, q, pay, got, cst, gld)
+            if best is None:
+                continue
+            _, qty, pay_base, got_base, cap_ex, gold = best
+            g1, g2 = qty * fee_x, got_base * fee_b
             s = {"type": "spread", "item": self.name(x), "item_id": x, "base": BASE_SHORT[base], "base_id": base,
+                 "pay_base": pay_base, "got_base": int(got_base), "profit_base": int(got_base - pay_base),
                  "lo": lo, "hi": hi, "vwap": vwap, "buy": buy, "sell": sell, "range_pct": round(rng, 1),
                  "margin_pct": round((sell / buy - 1) * 100, 2), "qty": qty, "vol_units": vx, "vol_ex": round(vol_ex, 1),
-                 "liq": self._liq(vol_ex), "persist": pers, "gross_ex": qty * (sell - buy) * br[base],
+                 "liq": self._liq(vol_ex), "persist": pers, "gross_ex": (got_base - pay_base) * br[base],
                  "gold_buy": round(g1), "gold_sell": round(g2),
                  "stock_lo": (m.get("lowest_stock") or {}).get(x), "stock_hi": (m.get("highest_stock") or {}).get(x)}
             self._finish(s, c, br, cap_ex, g1 + g2)
@@ -387,10 +404,10 @@ class Flipper:
             s["risk"] = risk
             bn, xn = BASE_SHORT[base], self.name(x)
             s["steps"] = [
-                "Mở Currency Exchange: I Want = %s, I Have = %s. Đặt lệnh chờ mua %d %s, trả ~%s %s (≈ 1 %s = %s %s, thấp hơn giá TB giờ %s)." % (
-                    xn, bn, qty, xn, _f(qty * buy), bn, xn, _f(buy), bn, _f(vwap)),
-                "Khi khớp, đặt lệnh bán: I Want = %s, I Have = %s — bán %d %s lấy ~%s %s (≈ 1 %s = %s %s)." % (
-                    bn, xn, qty, xn, _f(got_base), bn, xn, _f(sell), bn),
+                "Mở Currency Exchange: I Want = %s, I Have = %s. Đặt lệnh chờ mua %d %s, trả %d %s (≈ 1 %s = %s %s, thấp hơn giá TB giờ %s)." % (
+                    xn, bn, qty, xn, pay_base, bn, xn, _f(buy), bn, _f(vwap)),
+                "Khi khớp, đặt lệnh bán: I Want = %s, I Have = %s — bán %d %s lấy %d %s (≈ 1 %s = %s %s)." % (
+                    bn, xn, qty, xn, got_base, bn, xn, _f(sell), bn),
                 "Lặp lại khi giá còn nằm trong biên độ %s–%s %s/món; huỷ lệnh nếu giá TB đi ra ngoài." % (_f(lo), _f(hi), bn)]
             out.append(s)
         out.sort(key=lambda s: (-(s["persist"] > 0), -(s["per10k"] or 0)))
@@ -427,26 +444,59 @@ class Flipper:
                         worst = (p2[1] * p3[1] / p1[2]) if (p1[2] and p2[1] and p3[1]) else None
                     else:
                         worst = (p1[1] / (p2[2] * p3[2])) if (p1[1] and p2[2] and p3[2]) else None
-                    cap_ex = min(user_cap, min(legs_vol) * float(c["take_pct"]) / 100)
+                    budget_ex = min(user_cap, min(legs_vol) * float(c["take_pct"]) / 100)
+                    budget = _fl(budget_ex)               # v1.3.8: whole Ex only
                     xn, bn = self.name(x), BASE_SHORT[B]
+                    # v1.3.8: every leg trades whole units: pay ceil(...), receive floor(...), each >= 1.
+                    slip, gv = float(c["slippage_pct"]), float(c["gold_value_ex_per10k"] or 0)
+                    fx, fb, fe = self.fee(x)[0], self.fee(B)[0], self.fee(EX)[0]
+                    best = None
+                    if budget >= 1:
+                        if d == 1:   # Ex -> X -> B -> Ex ; search whole number of X
+                            for qx in _scan(_fl(budget / p1[0])):
+                                cost = _ce(qx * p1[0])
+                                if cost > budget or cost < 1:
+                                    continue
+                                qb = _fl(qx * p2[0])
+                                if qb < 1:
+                                    continue
+                                back = _fl(qb * p3[0])
+                                if back - cost < 1:
+                                    continue
+                                gld = qx * fx + qb * fb + back * fe
+                                nt = (back - cost) - cost * slip / 100 - gld / 10000 * gv
+                                if best is None or nt > best[0]:
+                                    best = (nt, qx, qb, cost, back, gld)
+                        else:        # Ex -> B -> X -> Ex ; search whole amount of B bought on leg 1
+                            for qb in _scan(_fl(budget / p3[0])):
+                                cost = _ce(qb * p3[0])
+                                if cost > budget or cost < 1:
+                                    continue
+                                qx = _fl(qb / p2[0])
+                                if qx < 1:
+                                    continue
+                                back = _fl(qx * p1[0])
+                                if back - cost < 1:
+                                    continue
+                                gld = qb * fb + qx * fx + back * fe
+                                nt = (back - cost) - cost * slip / 100 - gld / 10000 * gv
+                                if best is None or nt > best[0]:
+                                    best = (nt, qx, qb, cost, back, gld)
+                    if best is None:
+                        continue
+                    _, qx, qb, cost, back, gold = best
+                    qx, qb, cost, back = int(qx), int(qb), int(cost), int(back)
+                    cap_ex = cost
                     if d == 1:
-                        qx = cap_ex / p1[0]
-                        qb = qx * p2[0]
-                        back = qb * p3[0]
-                        gold = qx * self.fee(x)[0] + qb * self.fee(B)[0] + back * self.fee(EX)[0]
                         route = "Ex → %s → %s → Ex" % (xn, bn)
-                        steps = ["Mua %s %s bằng ~%s Ex (1 %s ≈ %s Ex, giá TB giờ)." % (_f(qx), xn, _f(cap_ex), xn, _f(p1[0])),
-                                 "Bán %s %s lấy ~%s %s (1 %s ≈ %s %s)." % (_f(qx), xn, _f(qb), bn, xn, _f(p2[0]), bn),
-                                 "Đổi %s %s về ~%s Ex (1 %s ≈ %s Ex)." % (_f(qb), bn, _f(back), bn, _f(p3[0]))]
+                        steps = ["Mua %d %s bằng %d Ex (1 %s ≈ %s Ex, giá TB giờ)." % (qx, xn, cost, xn, _f(p1[0])),
+                                 "Bán %d %s lấy %d %s (1 %s ≈ %s %s)." % (qx, xn, qb, bn, xn, _f(p2[0]), bn),
+                                 "Đổi %d %s về %d Ex (1 %s ≈ %s Ex)." % (qb, bn, back, bn, _f(p3[0]))]
                     else:
-                        qb = cap_ex / p3[0]
-                        qx = qb / p2[0]
-                        back = qx * p1[0]
-                        gold = qb * self.fee(B)[0] + qx * self.fee(x)[0] + back * self.fee(EX)[0]
                         route = "Ex → %s → %s → Ex" % (bn, xn)
-                        steps = ["Đổi ~%s Ex lấy %s %s (1 %s ≈ %s Ex)." % (_f(cap_ex), _f(qb), bn, bn, _f(p3[0])),
-                                 "Dùng %s %s mua %s %s (1 %s ≈ %s %s)." % (_f(qb), bn, _f(qx), xn, xn, _f(p2[0]), bn),
-                                 "Bán %s %s lấy ~%s Ex (1 %s ≈ %s Ex)." % (_f(qx), xn, _f(back), xn, _f(p1[0]))]
+                        steps = ["Đổi %d Ex lấy %d %s (1 %s ≈ %s Ex)." % (cost, qb, bn, bn, _f(p3[0])),
+                                 "Dùng %d %s mua %d %s (1 %s ≈ %s %s)." % (qb, bn, qx, xn, xn, _f(p2[0]), bn),
+                                 "Bán %d %s lấy %d Ex (1 %s ≈ %s Ex)." % (qx, xn, back, xn, _f(p1[0]))]
                     vmin = min(legs_vol)
                     pers = 0
                     for k in (1, 2, 3):
@@ -461,9 +511,10 @@ class Flipper:
                                 if f_old - 1 > float(c["min_margin_pct"]) / 100:
                                     pers += 1
                     s = {"type": "cycle", "route": route, "item": xn, "item_id": x, "via": bn, "dir": d,
+                         "qty": qx, "mid_qty": qb, "cost": cost, "back": back, "profit": back - cost,
                          "factor": round(fac, 4), "margin_pct": round((fac - 1) * 100, 2),
                          "worst_pct": round((worst - 1) * 100, 1) if worst else None, "vol_ex": round(vmin, 1),
-                         "liq": self._liq(vmin), "gross_ex": cap_ex * (fac - 1), "steps": steps, "persist": pers,
+                         "liq": self._liq(vmin), "gross_ex": back - cost, "steps": steps, "persist": pers,
                          "legs": [{"pair": "%s/Ex" % xn, "vwap": p1[0], "lo": p1[1], "hi": p1[2], "vol_ex": round(p1[4], 1)},
                                   {"pair": "%s/%s" % (xn, bn), "vwap": p2[0], "lo": p2[1], "hi": p2[2], "vol_ex": round(p2[4] * br[B], 1)},
                                   {"pair": "%s/Ex" % bn, "vwap": p3[0], "lo": p3[1], "hi": p3[2], "vol_ex": round(p3[4], 1)}]}
@@ -531,6 +582,28 @@ class Flipper:
         r["config"] = self.cfg()
         r["watchlist"] = self.watchlist()
         return r
+
+
+# v1.3.8: Currency Exchange only trades whole units -> every leg uses integer quantities.
+_EPS = 1e-9
+_MAX_SCAN = 20000
+
+
+def _fl(x):
+    return int(math.floor(x + _EPS))
+
+
+def _ce(x):
+    return int(math.ceil(x - _EPS))
+
+
+def _scan(n_max):
+    """Candidate integer quantities 1..n_max (sampled evenly when n_max is huge)."""
+    if n_max <= _MAX_SCAN:
+        return range(1, n_max + 1)
+    step = n_max / float(_MAX_SCAN)
+    vals = sorted({max(1, int(k * step)) for k in range(1, _MAX_SCAN + 1)} | {n_max})
+    return vals
 
 
 def _f(x):
