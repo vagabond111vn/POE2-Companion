@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "released_at": "2026-12-17",
   "min_python": "3.10",
-  "notes": "Gỡ bỏ soi giá Ctrl+D (popup giá, live trade2, auto-soi Ctrl+C) — Ctrl+D trong game không còn bị app bắt. MỚI: Giá Expedition tự động — click Verisium Remnant, khi bảng Runeshape Combinations mở app tự hiện giá từng phần thưởng ngay cạnh bảng (tổng theo số lượng, giá/cái, ★ lựa chọn đáng tiền nhất), tự ẩn khi đóng bảng hoặc rời game. Đọc màn hình bằng Windows OCR có sẵn (không cài thêm, không gửi phím vào game), giá từ cache Currency Exchange / poe.ninja / poe2scout (không thêm request trade2). Bật/tắt trong Cài đặt hoặc menu tray; trạng thái trên Dashboard và /api/expedition."
+  "notes": "Sửa overlay giá Expedition (v1.4.0) không hiện giá: tiêu đề 'Runeshape Combinations' trong game dùng font cách điệu, Windows OCR đọc thành 'Ruweshape CnLiwaüows' nên không nhận ra bảng; nay so khớp mờ từ đầu tiêu đề và bỏ qua câu chat/văn bản dài có chữ Runeshape. Sửa lỗi '[Errno 22] Invalid argument' khi ghi ảnh chụp exp_scan.png lúc OCR còn đang đọc file: mỗi lần quét ghi ra file riêng theo vòng, ghi file tạm rồi đổi tên, có thử lại."
 }

@@ -29,6 +29,7 @@ MATCH_CUTOFF = 0.82
 HEADER_WORDS = ("runeshape combinations", "runeshape combination", "runeshapes")
 LAST_PNG = os.path.join(CACHE_DIR, "exp_last_panel.png")
 SCAN_PNG = os.path.join(CACHE_DIR, "exp_scan.png")
+_scan_seq = 0
 PS1_PATH = os.path.join(CACHE_DIR, "ocr_win.ps1")
 # rewards that have no single market price
 UNPRICEABLE = {"rare unique item": "Unique ngẫu nhiên", "very rare unique item": "Unique hiếm ngẫu nhiên",
@@ -379,9 +380,14 @@ class Matcher:
 
 def is_header(text):
     k = norm(text)
-    if "runeshape" in k or "rune shape" in k:
+    words = k.split()
+    if not words or len(k) > 36 or len(words) > 4:
+        return False
+    if difflib.SequenceMatcher(None, words[0], "runeshape").ratio() >= 0.75:
         return True
-    return any(difflib.SequenceMatcher(None, k, h).ratio() >= 0.78 for h in HEADER_WORDS)
+    if len(words) >= 2 and words[0] == "rune" and difflib.SequenceMatcher(None, words[1], "shape").ratio() >= 0.75:
+        return True
+    return any(difflib.SequenceMatcher(None, k, h).ratio() >= 0.72 for h in HEADER_WORDS)
 
 
 def price_reward(prices, name, qty):
@@ -566,6 +572,25 @@ class WinOcr:
 
 
 # ------------------------------------------------------------------ screen helpers (Windows)
+def save_png(img, path):
+    tmp = "%s.%d.tmp.png" % (path[:-4], threading.get_ident())
+    for i in range(6):
+        try:
+            img.save(tmp, format="PNG")
+            os.replace(tmp, path)
+            return path
+        except OSError:
+            time.sleep(0.05 * (i + 1))
+    img.save(path, format="PNG")
+    return path
+
+
+def save_scan(img):
+    global _scan_seq
+    _scan_seq = (_scan_seq + 1) % 4
+    return save_png(img, os.path.join(CACHE_DIR, "exp_scan_%d.png" % _scan_seq))
+
+
 def game_client_rect():
     """Screen rect (l, t, r, b) of the foreground PoE 2 window's client area, or None."""
     if not IS_WIN:
@@ -690,8 +715,8 @@ class RuneshapeWatcher:
         else:
             box = rect
         img = grab(box)
-        img.save(SCAN_PNG)
-        lines = self.ocr.recognize(SCAN_PNG)
+        scan_png = save_scan(img)
+        lines = self.ocr.recognize(scan_png)
         self.scans += 1
         self.last_scan = time.monotonic()
         if not sub:
@@ -710,7 +735,7 @@ class RuneshapeWatcher:
         p["game"] = list(rect)
         if not self.shown:
             try:
-                img.save(LAST_PNG)          # for tuning / support: what the list looked like when first detected
+                save_png(img, LAST_PNG)          # for tuning / support: what the list looked like when first detected
             except Exception:
                 pass
         return p
