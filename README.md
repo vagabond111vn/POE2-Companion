@@ -1,6 +1,6 @@
 # PoE2 Companion
 
-Overlay giá Expedition (Runeshape Combinations) + loot filter giá động + Currency flipping + zone guide cho **Path of Exile 2** (ToS-safe: không đọc memory, không gửi chuột vào game; chỉ đọc màn hình bằng Windows OCR khi bảng Runeshape Combinations mở, tail `Client.txt`, ghi file `.filter`, gọi API công khai; phím duy nhất app gửi vào game là F5 → `/hideout`).
+Giá Runeshape Combinations (qua RuneshapePriceChecker) + loot filter giá động + Currency flipping + zone guide cho **Path of Exile 2** (ToS-safe: không đọc memory, không gửi chuột vào game; tail `Client.txt`, ghi file `.filter`, gọi API công khai; phím duy nhất app gửi vào game là F5 → `/hideout`).
 
 ## Cài đặt
 1. Cần Python 3.10+ (Windows). Clone / tải repo về, ví dụ `C:\PoE2Companion`.
@@ -15,12 +15,12 @@ Overlay giá Expedition (Runeshape Combinations) + loot filter giá động + Cu
 | Ctrl+Alt+E | lưu món vừa soi làm "đồ đang mặc" |
 | Ctrl+Alt+R | cập nhật giá + loot filter ngay |
 
-## Giá Expedition tự động (v1.4.0)
-Tính năng soi giá Ctrl+D đã được gỡ bỏ (v1.4.0). Thay vào đó:
-* Click vào **Verisium Remnant** → khi bảng **Runeshape Combinations** mở, app tự hiện giá từng phần thưởng ngay cạnh bảng (tổng = giá 1 cái × số lượng, kèm giá/cái nếu > 1), **★** = lựa chọn đáng tiền nhất. Không cần bấm phím. Đóng bảng / rời game → giá tự ẩn.
-* Đọc bảng bằng **Windows OCR** có sẵn (PowerShell `Windows.Media.Ocr`, không cần cài thêm). Chỉ chạy khi PoE 2 đang focus: quét nhanh sau khi bạn click trong game + quét nền mỗi 6 giây; nhớ vị trí bảng để lần sau chỉ đọc vùng nhỏ. Overlay của app bị loại khỏi ảnh chụp màn hình nên không tự đọc lại chính nó.
-* Giá lấy từ cache sẵn có (GGG Currency Exchange → poe.ninja / poe2scout), không gọi thêm trade2. "Unique ngẫu nhiên" / "Currency ngẫu nhiên" không có giá cố định.
-* Bật/tắt: Dashboard → Cài đặt, hoặc menu tray. Trạng thái: `GET /api/expedition` (dòng đọc được, giá, OCR ms). Ảnh bảng lần gần nhất: `user/cache/exp_last_panel.png`.
+## Giá Runeshape (v1.4.3)
+Overlay giá Expedition tự viết đã được bỏ. Giá bảng **Runeshape Combinations** do **RuneshapePriceChecker** (<https://github.com/Barragek0/RuneshapePriceChecker>) hiển thị, nhưng nó chạy ẩn như một phần của Companion, không phải app riêng.
+* Bản sao nằm trong `tools\rpc` của Companion (không đưa lên Git). `Setup.bat` chép từ bản cài riêng nếu có, nếu không thì tải file zip của bản release chính thức mới nhất.
+* Companion mở nó ở chế độ ẩn khi khởi động, ẩn cửa sổ dashboard của nó, và đóng nó khi Companion thoát.
+* Bản cài riêng, shortcut Start Menu/Desktop và mục autostart của RuneshapePriceChecker được gỡ.
+* Bật/tắt và đổi League: Dashboard → Cài đặt → "Runeshape price overlay (RuneshapePriceChecker)" (bật mặc định). Trạng thái: `GET /api/runeshape`.
 
 ## Tự cập nhật code (GitHub)
 * 15 giây sau khi mở và mỗi 6 giờ app đọc `version.json` trên nhánh `main` của repo (`update_repo` trong `user/config.json`, mặc định `vagabond111vn/POE2-Companion`).

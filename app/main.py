@@ -46,8 +46,7 @@ class App:
         self.hotkeys = None
         self.watcher = None
         self.tray = None
-        self.expedition = None      # v1.4.0: Runeshape Combinations price overlay (expedition.RuneshapeWatcher)
-        self.exp_overlay = None
+        self.runeshape = None
         self._stop = threading.Event()
 
     # ------------------------------------------------------------------ helpers
@@ -303,8 +302,6 @@ class App:
                 self.hud.set_focus_visible(focused)
             if not focused and self.popup and self.popup.win:
                 self.popup.hide()
-            if not focused and self.exp_overlay and self.exp_overlay.visible:
-                self.exp_overlay.hide()     # v1.4.0: Runeshape price overlay disappears with the game
         except Exception as e:
             log.warning("focus: %s", e)
         if not self._stop.is_set():
@@ -345,14 +342,15 @@ class App:
             M(lambda item: "⬆ Cập nhật lên v%s & khởi động lại" % (self.updater.info.get("latest") or "?"),
               lambda: self.updater.apply(), visible=lambda item: bool(self.updater.info.get("available"))),
             M("Kiểm tra bản cập nhật", lambda: threading.Thread(target=self.updater.check, daemon=True).start()),
-            M("Tự hiện giá Expedition (Runeshape Combinations)",
-              lambda: self.store.update_config({"expedition_overlay": not self.store.config.get("expedition_overlay", True)}),
-              checked=lambda item: bool(self.store.config.get("expedition_overlay", True))),
+            M("Runeshape price overlay (RuneshapePriceChecker)",
+              lambda: (self.store.update_config({"runeshape_rpc": not self.store.config.get("runeshape_rpc", True)}),
+                       self.runeshape and self.runeshape.wake()),
+              checked=lambda item: bool(self.store.config.get("runeshape_rpc", True))),
             pystray.Menu.SEPARATOR,
             M("Thoát", lambda: self.ui(self.quit)),
         )
         hk_ = self.store.config["hotkeys"]
-        self.tray = pystray.Icon("PoE2Companion", img, ("PoE2 Companion — %s về Hideout · tự hiện giá Expedition" % (hk_.get("hideout") or "F5"))[:127], menu)
+        self.tray = pystray.Icon("PoE2Companion", img, ("PoE2 Companion — %s về Hideout · giá Runeshape: RuneshapePriceChecker" % (hk_.get("hideout") or "F5"))[:127], menu)
         self.tray.run_detached()
 
     def quit(self):
@@ -371,8 +369,8 @@ class App:
             self.hotkeys.stop()
         if self.watcher:
             self.watcher.stop_evt.set()
-        if self.expedition:
-            self.expedition.stop()
+        if self.runeshape:
+            self.runeshape.stop()
         if self.tray:
             try:
                 self.tray.stop()
@@ -384,8 +382,8 @@ class App:
     # ------------------------------------------------------------------ run
     def run(self):
         import tkinter as tk
-        from overlay import MessagePopup, GuideHUD, ExpeditionOverlay
-        from expedition import RuneshapeWatcher
+        from overlay import MessagePopup, GuideHUD
+        from runeshape import RuneshapeManager
         from zones import ClientWatcher
         import web
         winutil.set_dpi_aware()
@@ -396,15 +394,13 @@ class App:
         self.root.withdraw()
         self.root.title("PoE2 Companion")
         self.popup = MessagePopup(self.root)
-        self.exp_overlay = ExpeditionOverlay(self.root)
         self.hud = GuideHUD(self.root, self)
         self.watcher = ClientWatcher(self.client_txt_path, self.on_zone)
         self.watcher.start()
         self.hotkeys = winutil.HotkeyThread(self.store.config["hotkeys"], self.on_hotkey)
         self.hotkeys.start()
-        self.expedition = RuneshapeWatcher(self, on_show=lambda p: self.ui(self.exp_overlay.show, p, self.prices, self.store.config.get("thresholds")),
-                                           on_hide=lambda: self.ui(self.exp_overlay.hide))
-        self.expedition.start()
+        self.runeshape = RuneshapeManager(self)
+        self.runeshape.start()
         self.start_tray()
         if self.store.config.get("guide_visible", True):
             self.hud.show()

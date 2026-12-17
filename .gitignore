@@ -32,3 +32,6 @@ _cfg.py
 .git_*/
 Thumbs.db
 .DS_Store
+
+# ---- bundled external tool (downloaded/copied at setup, never committed) ----
+tools/

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "released_at": "2026-12-17",
   "min_python": "3.10",
-  "notes": "Viết lại overlay giá Expedition theo cách làm của RuneshapePriceChecker: quét một vùng cố định bên trái cửa sổ game (theo độ phân giải, mở rộng để lấy hết chữ phần thưởng), nhận biết bảng Runeshape đang mở bằng độ sáng điểm ảnh của các dòng (không cần OCR tiêu đề 'Runeshape Combinations'), OCR vùng đó và khớp từng dòng phần thưởng, kể cả các dòng 'Unique <loại>' (hiện 'Unique ngẫu nhiên'; danh sách căn phải nên so theo mép phải). Sửa lỗi cửa sổ overlay bị kẹt ở vị trí ngoài màn hình (-3000,-3000) vì Tk bỏ qua toạ độ đặt trước khi hiện: nay đặt lại vị trí bằng SetWindowPos sau khi hiện. Bỏ chế độ ẩn overlay khỏi ảnh chụp để kiểm tra được."
+  "notes": "Bỏ overlay giá Expedition tự viết. Giá Runeshape Combinations do RuneshapePriceChecker hiển thị, chạy ẩn như một phần của Companion: bản sao nằm trong tools\\rpc (không đưa lên Git), Companion mở nó ẩn khi khởi động, ẩn cửa sổ dashboard của nó, tắt tự cập nhật/khởi động cùng Windows của nó và đóng nó khi Companion thoát (kể cả khi Companion bị tắt đột ngột). Bản cài riêng của RuneshapePriceChecker, shortcut Start Menu/Desktop và autostart được gỡ. Dashboard có công tắc 'Runeshape price overlay (RuneshapePriceChecker)', dòng trạng thái và ô League. Giữ nguyên F5 /hideout, Ctrl+Alt+Z/E/R, cxindex, giá và dashboard."
 }

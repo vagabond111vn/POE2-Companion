@@ -174,17 +174,6 @@ def run():
             print("  %-12s → %-34s score=%s | %s" % (k, res["verdict"], res.get("score"), " / ".join(res["lines"][:2])))
     app.store.config["active_profile"] = "lightning_cold_caster"
 
-    print("\n== 2b. EXPEDITION RUNESHAPE (OCR text parser + price lookup, no screen capture)")
-    try:
-        import expedition
-        rows = expedition.selftest_rows(app)
-        for r in rows:
-            print("  %-30s x%-3s %-28s unit=%-8s total=%s" % (r["raw"], r["qty"], r["name"], r.get("unit_ex"), r.get("total_ex")))
-        if len([r for r in rows if r.get("total_ex") is not None]) < 8:
-            print("  EXPEDITION: too few rows priced (need price data)"); ok = False
-    except Exception as e:
-        print("  EXPEDITION FAIL: %s" % e); ok = False
-
     print("\n== 3. LOOT FILTER")
     fdir = filtergen.filter_dir(app.store.config)
     before = {}

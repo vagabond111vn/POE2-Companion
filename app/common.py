@@ -12,7 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 APP_VERSION = VERSION
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
@@ -82,8 +82,7 @@ DEFAULT_CONFIG = {
     "filter_interval_min": 90,
     "price_interval_min": 30,
     # v1.4.0: Expedition "Runeshape Combinations" panel -> automatic price overlay (screen OCR, no hotkey, no trade2)
-    "expedition_overlay": True,
-    "expedition_poll_ms": 450,        # watcher period while PoE 2 is focused (idle / unfocused = nothing captured)
+    "runeshape_rpc": True,
     "unique_ref_league": "auto",      # previous league used as price reference while the new league has no unique data
     "guide_visible": True,
     "guide_collapsed": False,
@@ -182,7 +181,7 @@ class Store:
             c.setdefault("hotkeys", {}).pop("evaluate", None)
             for k in ("auto_eval_on_copy", "only_when_game_focused", "overlay_timeout_s", "live_trade"):
                 c.pop(k, None)
-            c.setdefault("expedition_overlay", True)
+            c.setdefault("runeshape_rpc", True)
             c["cfg_migrated"] = "1.4.0"
             log.info("Config migrate -> 1.4.0 (bo Ctrl+D soi gia, them overlay gia Expedition)")
 

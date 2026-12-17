@@ -83,8 +83,8 @@ def start_server(app, port):
                     return self._send(200, app.updater.status())
                 if u.path == "/api/datasync":
                     return self._send(200, app.datasync.status())
-                if u.path == "/api/expedition":
-                    return self._send(200, app.expedition.status(full=True) if app.expedition else {"enabled": False, "state": "off"})
+                if u.path in ("/api/expedition", "/api/runeshape"):
+                    return self._send(200, app.runeshape.status() if app.runeshape else {"enabled": False, "state": "off"})
                 if u.path == "/api/last_eval":
                     return self._send(200, {"eval": app.last_eval})
                 return self._send(404, {"error": "not found"})
@@ -100,17 +100,19 @@ def start_server(app, port):
                 b = self._body()
                 if u.path == "/api/config":
                     allowed = {"league", "client_txt", "filter_dir", "base_filter", "filter_auto_update", "filter_interval_min",
-                               "price_interval_min", "expedition_overlay",
+                               "price_interval_min", "runeshape_rpc",
                                "thresholds", "filter_waystone_min_tier", "filter_min_trades", "waystone_avoid", "hotkeys", "guide_width",
                                "style_filter", "flip", "flip_league", "flip_watchlist", "unique_ref_league"}
                     patch = {k: v for k, v in b.items() if k in allowed}
                     if isinstance(patch.get("hotkeys"), dict):
                         patch["hotkeys"].pop("evaluate", None)      # v1.4.0: Ctrl+D price check removed
-                    if "expedition_overlay" in patch:
-                        patch["expedition_overlay"] = bool(patch["expedition_overlay"])
+                    if "runeshape_rpc" in patch:
+                        patch["runeshape_rpc"] = bool(patch["runeshape_rpc"])
                     app.store.update_config(patch)
-                    if "expedition_overlay" in patch and app.expedition:
-                        app.expedition.wake()
+                    if "runeshape_rpc" in patch and app.runeshape:
+                        app.runeshape.wake()
+                    if b.get("runeshape_league") and app.runeshape:
+                        app.runeshape.set_league(str(b["runeshape_league"]).strip())
                     if "client_txt" in patch:
                         app._detected = None
                     log.info("Đã lưu cài đặt: %s", ", ".join(patch))
@@ -255,7 +257,7 @@ def state(app):
         "hotkeys": {k: v for k, v in (app.store.config.get("hotkeys") or {}).items() if k != "evaluate"},
         "hotkeys_failed": hk.failed if hk else [], "hotkeys_registered": hk.registered() if hk else [],
         "profile": app.store.profile()["name"], "active_profile": app.store.config.get("active_profile"),
-        "expedition": app.expedition.status() if app.expedition else {"enabled": bool(app.store.config.get("expedition_overlay", True)), "state": "off"},
+        "runeshape": app.runeshape.status() if app.runeshape else {"enabled": bool(app.store.config.get("runeshape_rpc", True)), "state": "off"},
         "guide_visible": bool(app.hud and app.hud.visible),
         "last_eval": app.last_eval, "equipped": app.store.state.get("equipped", {}),
         "update": {k: v for k, v in app.updater.status().items() if k in ("current", "latest", "available", "checked_at", "error", "phase", "mode", "notes", "auto_apply")},
