@@ -1,4 +1,5 @@
-"""PoE2 Companion — entry point. ToS-safe: clipboard read after user's Ctrl+C, Client.txt tail, .filter write, public APIs."""
+"""PoE2 Companion — entry point. ToS-safe: Client.txt tail, .filter write, public APIs, read-only screen OCR of the
+Runeshape Combinations panel (v1.4.0, no input is sent to the game except F5 -> /hideout)."""
 import os, sys, time, queue, threading, webbrowser, traceback
 
 GREEN_ACCENT = "#3fb950"
@@ -37,7 +38,6 @@ class App:
         self.session_checks = set()
         self.last_eval = None
         self.last_eval_text = None
-        self.last_pc = None
         self.filter_status = self.store.state.get("filter_status") or {}
         self.zone_history = []
         self.root = None
@@ -46,7 +46,8 @@ class App:
         self.hotkeys = None
         self.watcher = None
         self.tray = None
-        self._clip_seq = None
+        self.expedition = None      # v1.4.0: Runeshape Combinations price overlay (expedition.RuneshapeWatcher)
+        self.exp_overlay = None
         self._stop = threading.Event()
 
     # ------------------------------------------------------------------ helpers
@@ -146,8 +147,8 @@ class App:
 
     # ------------------------------------------------------------------ evaluation
     def evaluate_text(self, text, show=True):
-        """Ctrl+C price check: builds the popup (instant bulk price) and starts the live trade2 search.
-        The build-score evaluator still runs for the dashboard (last_eval), but it is NOT shown in the popup."""
+        """Build-score evaluator for the dashboard 'Dan text item' box (last_eval). v1.4.0: the Ctrl+D price-check popup
+        was removed, so nothing is shown in game ('show' is kept for API compatibility and ignored)."""
         from evaluator import evaluate
         try:
             res = evaluate(text, self.store, self.prices)
@@ -157,44 +158,9 @@ class App:
                    "item": {}, "profile": ""}
         if res is None:
             return None
-        res.pop("live_query", None)
         res["time"] = time.time()
         self.last_eval, self.last_eval_text = res, text
-        shown = bool(show and self.popup and winutil.game_focused())
-        if shown:
-            try:
-                from pricecheck import PriceCheck
-                pc = PriceCheck(text, self.store, self.prices)
-                self.last_pc = pc
-                log.info("Soi giá: %s (%s)", pc.item["name"], pc.mode)
-                self.ui(self.popup.show, pc, self.store.config.get("overlay_timeout_s", 25))
-                if self.store.config.get("live_trade", True):
-                    pc.start_live()
-            except Exception as e:
-                log.exception("Lỗi price-check: %s", e)
         return res
-
-    def pricecheck_sync(self, text, live=True, force=False):
-        """For the dashboard / tests: run a full price check without any overlay and return its snapshot."""
-        from pricecheck import PriceCheck
-        pc = PriceCheck(text, self.store, self.prices)
-        if live:
-            pc.run_live_sync(force=force)
-        return pc.snapshot()
-
-    def evaluate_clipboard(self, force=False):
-        """Called on main thread. Reads the clipboard ONCE (item text was copied by Ctrl+C, sent by the Ctrl+D hotkey)."""
-        try:
-            text = self.root.clipboard_get()
-        except Exception:
-            text = ""
-        from itemparser import looks_like_item
-        if not looks_like_item(text):
-            if force and self.popup:
-                self.popup.show_message("Clipboard không phải item PoE 2",
-                                        ["Rê chuột vào item trong game rồi bấm Ctrl+D — popup giá sẽ tự hiện."], 5)
-            return
-        threading.Thread(target=self.evaluate_text, args=(text,), daemon=True).start()
 
     def set_equipped_from_last(self):
         r = self.last_eval
@@ -302,9 +268,7 @@ class App:
 
     # ------------------------------------------------------------------ hotkeys / clipboard
     def on_hotkey(self, name):  # hotkey thread
-        if name == "evaluate":
-            self.price_check_hotkey()
-        elif name == "hideout":
+        if name == "hideout":
             self.hideout_hotkey()
         elif name == "guide":
             self.ui(self.hud.toggle)
@@ -313,30 +277,6 @@ class App:
         elif name == "refresh":
             log.info("Hotkey: cập nhật giá + filter")
             self.refresh_prices(True)
-        elif name == "esc":
-            self.ui(self.popup.hide)
-
-    def price_check_hotkey(self):
-        """Ctrl+D while PoE 2 is focused: remember the clipboard, send Ctrl+C to the game, wait for the item text
-        (up to ~400 ms), then show the price-check popup. Runs on the hotkey thread."""
-        try:
-            if not winutil.game_focused():
-                return
-            if time.time() - getattr(self, "_pc_last", 0) < 0.35:
-                return          # key repeat / double tap
-            self._pc_last = time.time()
-            seq0 = winutil.clipboard_seq()
-            if not winutil.send_copy():
-                log.info("Ctrl+D: bỏ qua (đang giữ Alt/Shift/Win)")
-                return
-            deadline = time.time() + 0.4
-            while time.time() < deadline and winutil.clipboard_seq() == seq0:
-                time.sleep(0.02)
-            changed = winutil.clipboard_seq() != seq0
-            log.info("Ctrl+D: đã gửi Ctrl+C, clipboard %s", "đã đổi" if changed else "không đổi (không có item dưới chuột?)")
-            self.ui(self.evaluate_clipboard, True)
-        except Exception as e:
-            log.exception("Ctrl+D price check: %s", e)
 
     def hideout_hotkey(self):
         """F5 while PoE 2 is focused: send Enter, /hideout, Enter to the game chat. Runs on the hotkey thread."""
@@ -353,39 +293,18 @@ class App:
         except Exception as e:
             log.exception("F5 hideout: %s", e)
 
-    def _prewarm_trade(self):
-        """Download GGG trade2 stat/static data (cached 7 days) so the first Ctrl+C is instant."""
-        time.sleep(4)
-        try:
-            self.prices.trade_stat_index()
-            self.prices.trade_static_ids()
-        except Exception as e:
-            log.warning("prewarm trade2: %s", e)
-
-    def _poll_clipboard(self):
-        try:
-            if self.store.config.get("auto_eval_on_copy"):
-                seq = winutil.clipboard_seq()
-                if self._clip_seq is None:
-                    self._clip_seq = seq
-                elif seq != self._clip_seq:
-                    self._clip_seq = seq
-                    if not self.store.config.get("only_when_game_focused") or winutil.game_focused():
-                        self.evaluate_clipboard(False)
-        except Exception as e:
-            log.warning("clipboard: %s", e)
-        self.root.after(250, self._poll_clipboard)
-
     def _poll_focus(self):
         try:
             focused = winutil.game_focused()
             if self.hotkeys:
-                # price-check hotkey (Ctrl+D) exists only while PoE 2 is in front; elsewhere Ctrl+D stays untouched
-                self.hotkeys.set_eval(focused or not self.store.config.get("only_when_game_focused", True))
+                # game-only hotkey (F5 -> /hideout) exists only while PoE 2 is in front; elsewhere F5 stays untouched
+                self.hotkeys.set_game_hotkeys(focused)
             if self.hud:
                 self.hud.set_focus_visible(focused)
             if not focused and self.popup and self.popup.win:
                 self.popup.hide()
+            if not focused and self.exp_overlay and self.exp_overlay.visible:
+                self.exp_overlay.hide()     # v1.4.0: Runeshape price overlay disappears with the game
         except Exception as e:
             log.warning("focus: %s", e)
         if not self._stop.is_set():
@@ -421,19 +340,19 @@ class App:
         menu = pystray.Menu(
             M("Mở Dashboard", lambda: webbrowser.open(URL), default=True),
             M("Bật/tắt Zone Guide (%s)" % self.store.config["hotkeys"]["guide"], lambda: self.ui(self.hud.toggle)),
-            M("Soi giá item trong clipboard (%s trong game)" % (self.store.config["hotkeys"].get("evaluate") or "Ctrl+D"), lambda: self.ui(self.evaluate_clipboard, True)),
             M("%s trong game: về Hideout (/hideout)" % (self.store.config["hotkeys"].get("hideout") or "F5"), lambda: None, enabled=False),
             M("Cập nhật giá + filter ngay", lambda: self.refresh_prices(True)),
             M(lambda item: "⬆ Cập nhật lên v%s & khởi động lại" % (self.updater.info.get("latest") or "?"),
               lambda: self.updater.apply(), visible=lambda item: bool(self.updater.info.get("available"))),
             M("Kiểm tra bản cập nhật", lambda: threading.Thread(target=self.updater.check, daemon=True).start()),
-            M("Tự soi giá khi Ctrl+C (không dùng Ctrl+D)", lambda: self.store.update_config({"auto_eval_on_copy": not self.store.config.get("auto_eval_on_copy")}),
-              checked=lambda item: bool(self.store.config.get("auto_eval_on_copy"))),
+            M("Tự hiện giá Expedition (Runeshape Combinations)",
+              lambda: self.store.update_config({"expedition_overlay": not self.store.config.get("expedition_overlay", True)}),
+              checked=lambda item: bool(self.store.config.get("expedition_overlay", True))),
             pystray.Menu.SEPARATOR,
             M("Thoát", lambda: self.ui(self.quit)),
         )
         hk_ = self.store.config["hotkeys"]
-        self.tray = pystray.Icon("PoE2Companion", img, ("PoE2 Companion — %s soi giá · %s về Hideout" % (hk_.get("evaluate") or "Ctrl+D", hk_.get("hideout") or "F5"))[:127], menu)
+        self.tray = pystray.Icon("PoE2Companion", img, ("PoE2 Companion — %s về Hideout · tự hiện giá Expedition" % (hk_.get("hideout") or "F5"))[:127], menu)
         self.tray.run_detached()
 
     def quit(self):
@@ -452,6 +371,8 @@ class App:
             self.hotkeys.stop()
         if self.watcher:
             self.watcher.stop_evt.set()
+        if self.expedition:
+            self.expedition.stop()
         if self.tray:
             try:
                 self.tray.stop()
@@ -463,30 +384,32 @@ class App:
     # ------------------------------------------------------------------ run
     def run(self):
         import tkinter as tk
-        from overlay import EvalPopup, GuideHUD
+        from overlay import MessagePopup, GuideHUD, ExpeditionOverlay
+        from expedition import RuneshapeWatcher
         from zones import ClientWatcher
         import web
         winutil.set_dpi_aware()
         self.server = web.start_server(self, PORT)
         threading.Thread(target=self.scheduler, daemon=True, name="Scheduler").start()
         self.updater.start(first_delay=15)
-        threading.Thread(target=self._prewarm_trade, daemon=True, name="TradeWarm").start()
         self.root = tk.Tk()
         self.root.withdraw()
         self.root.title("PoE2 Companion")
-        self.popup = EvalPopup(self.root, on_shown=lambda: self.hotkeys and self.hotkeys.set_esc(True),
-                               on_hidden=lambda: self.hotkeys and self.hotkeys.set_esc(False), ui=self.ui)
+        self.popup = MessagePopup(self.root)
+        self.exp_overlay = ExpeditionOverlay(self.root)
         self.hud = GuideHUD(self.root, self)
         self.watcher = ClientWatcher(self.client_txt_path, self.on_zone)
         self.watcher.start()
         self.hotkeys = winutil.HotkeyThread(self.store.config["hotkeys"], self.on_hotkey)
         self.hotkeys.start()
+        self.expedition = RuneshapeWatcher(self, on_show=lambda p: self.ui(self.exp_overlay.show, p, self.prices, self.store.config.get("thresholds")),
+                                           on_hide=lambda: self.ui(self.exp_overlay.hide))
+        self.expedition.start()
         self.start_tray()
         if self.store.config.get("guide_visible", True):
             self.hud.show()
         self.root.after(50, self._pump)
         self.root.after(200, self._poll_focus)
-        self.root.after(500, self._poll_clipboard)
         log.info("PoE2 Companion %s sẵn sàng — dashboard %s", VERSION, URL)
         self.root.mainloop()
 

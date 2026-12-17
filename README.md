@@ -1,6 +1,6 @@
 # PoE2 Companion
 
-Overlay soi giá (kiểu Exiled Exchange 2) + loot filter giá động + zone guide cho **Path of Exile 2** (ToS-safe: không đọc memory, không gửi chuột vào game; chỉ gửi Ctrl+C khi bạn bấm Ctrl+D để soi giá, không quét màn hình — chỉ đọc clipboard sau khi bạn bấm Ctrl+C, tail `Client.txt`, ghi file `.filter`, gọi API công khai).
+Overlay giá Expedition (Runeshape Combinations) + loot filter giá động + Currency flipping + zone guide cho **Path of Exile 2** (ToS-safe: không đọc memory, không gửi chuột vào game; chỉ đọc màn hình bằng Windows OCR khi bảng Runeshape Combinations mở, tail `Client.txt`, ghi file `.filter`, gọi API công khai; phím duy nhất app gửi vào game là F5 → `/hideout`).
 
 ## Cài đặt
 1. Cần Python 3.10+ (Windows). Clone / tải repo về, ví dụ `C:\PoE2Companion`.
@@ -10,22 +10,17 @@ Overlay soi giá (kiểu Exiled Exchange 2) + loot filter giá động + zone gu
 ## Hotkeys
 | Phím | Việc |
 |---|---|
-| **Ctrl+D** trên item | soi giá (chỉ khi cửa sổ PoE2 đang focus): app gửi Ctrl+C để copy item rồi hiện popup. Ngoài game Ctrl+D không bị chiếm |
 | **F5** | về Hideout: app gửi Enter, `/hideout`, Enter vào chat (chỉ khi cửa sổ PoE2 đang focus; ngoài game F5 vẫn là refresh). Chống bấm lặp 0.8s, không dùng clipboard |
 | Ctrl+Alt+Z | bật/tắt Zone Guide HUD |
 | Ctrl+Alt+E | lưu món vừa soi làm "đồ đang mặc" |
 | Ctrl+Alt+R | cập nhật giá + loot filter ngay |
-| Esc / click | đóng popup |
 
-## Popup soi giá (v1.3)
-Rê chuột vào item → **Ctrl+D**: popup tối giản hiện ngay giá bulk (poe.ninja) rồi tự cập nhật giá **live trade2**:
-* Giá lớn theo Ex + Div, dải giá, số listing đang bán, nguồn (Live Trade2 / poe.ninja / Tham khảo).
-* Bảng listing live (giá · iLvl/trạng thái · đăng cách đây · ⚡ Mua ngay / Whisper), mỗi tài khoản 1 dòng.
-* Rare/Magic/Unique: tick mod để lọc (map sang `/api/trade2/data/stats`, min = 80% roll), Corrupted / iLvl / Base; tự tìm lại sau ~1.5 giây hoặc bấm **Tìm theo mod**.
-* Currency / Runes / Soul Cores...: giá 1 cái + giá cả stack + listing từ trade2 exchange.
-* Unique: mod nào roll >= 85% khoảng (min-max) sẽ tự tick (nhãn **MAX** / %), filter min = ngưỡng 85% khoảng roll. Khoảng roll lấy từ chính listing trade2 (lưu ở `user/cache/unique_rolls.json`) hoặc từ text Ctrl+Alt+C; lần đầu gặp unique mới sẽ tự tìm lại 1 lần sau khi có dữ liệu roll.
-* **Mở Trade ↗** mở đúng trang tìm kiếm trên trade2, **Làm mới** bỏ qua cache.
-* Tự đóng: rê chuột ra >90px khỏi item (trừ khi đang trong popup), click ngoài, Esc hoặc rời cửa sổ PoE 2.
+## Giá Expedition tự động (v1.4.0)
+Tính năng soi giá Ctrl+D đã được gỡ bỏ (v1.4.0). Thay vào đó:
+* Click vào **Verisium Remnant** → khi bảng **Runeshape Combinations** mở, app tự hiện giá từng phần thưởng ngay cạnh bảng (tổng = giá 1 cái × số lượng, kèm giá/cái nếu > 1), **★** = lựa chọn đáng tiền nhất. Không cần bấm phím. Đóng bảng / rời game → giá tự ẩn.
+* Đọc bảng bằng **Windows OCR** có sẵn (PowerShell `Windows.Media.Ocr`, không cần cài thêm). Chỉ chạy khi PoE 2 đang focus: quét nhanh sau khi bạn click trong game + quét nền mỗi 6 giây; nhớ vị trí bảng để lần sau chỉ đọc vùng nhỏ. Overlay của app bị loại khỏi ảnh chụp màn hình nên không tự đọc lại chính nó.
+* Giá lấy từ cache sẵn có (GGG Currency Exchange → poe.ninja / poe2scout), không gọi thêm trade2. "Unique ngẫu nhiên" / "Currency ngẫu nhiên" không có giá cố định.
+* Bật/tắt: Dashboard → Cài đặt, hoặc menu tray. Trạng thái: `GET /api/expedition` (dòng đọc được, giá, OCR ms). Ảnh bảng lần gần nhất: `user/cache/exp_last_panel.png`.
 
 ## Tự cập nhật code (GitHub)
 * 15 giây sau khi mở và mỗi 6 giờ app đọc `version.json` trên nhánh `main` của repo (`update_repo` trong `user/config.json`, mặc định `vagabond111vn/POE2-Companion`).

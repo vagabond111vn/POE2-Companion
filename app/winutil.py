@@ -42,11 +42,8 @@ class HotkeyThread(threading.Thread):
         self.ids = {}
         self.ready = threading.Event()
         self.failed = []
-        self.eval_id = None
-        self.eval_combo = None
-        self.eval_registered = False
-        self.eval_warned = False
-        # v1.3.4: game-only hotkeys (evaluate = Ctrl+D, hideout = F5): name -> {id, combo, registered, warned}
+        # v1.3.4: game-only hotkeys (hideout = F5): name -> {id, combo, registered, warned}
+        # v1.4.0: the Ctrl+D price-check hotkey ("evaluate") was removed and is never registered.
         self.game_only = {}
 
     def run(self):
@@ -54,17 +51,14 @@ class HotkeyThread(threading.Thread):
             self.ready.set(); return
         self.tid = kernel32.GetCurrentThreadId()
         for i, (name, combo) in enumerate(self.hotkeys.items(), start=1):
-            if not (combo or "").strip():
-                continue   # disabled
+            if name == "evaluate" or not (combo or "").strip():
+                continue   # disabled / v1.4.0: Ctrl+D price check removed
             try:
                 mods, vk = parse_hotkey(combo)
-                if name in ("evaluate", "hideout"):
-                    # v1.3.2 / v1.3.4: game-only hotkeys (Ctrl+D price check, F5 hideout) are registered ONLY while PoE 2
-                    # is the foreground window, so Chrome / VS Code / Explorer keep their own Ctrl+D / F5.
-                    # Registration happens in the message loop below.
+                if name == "hideout":
+                    # v1.3.4: game-only hotkey (F5 hideout) is registered ONLY while PoE 2 is the foreground window,
+                    # so Chrome / VS Code / Explorer keep their own F5. Registration happens in the message loop below.
                     self.game_only[name] = {"id": i, "combo": (mods, vk), "registered": False, "warned": False}
-                    if name == "evaluate":
-                        self.eval_id, self.eval_combo = i, (mods, vk)
                     continue
                 if user32.RegisterHotKey(None, i, mods | MOD_NOREPEAT, vk):
                     self.ids[i] = name
@@ -91,7 +85,7 @@ class HotkeyThread(threading.Thread):
                 else:
                     user32.UnregisterHotKey(None, 99)
                     self.ids.pop(99, None)
-            elif msg.message == WM_APP + 3:  # register / unregister the game-only hotkeys (Ctrl+D, F5)
+            elif msg.message == WM_APP + 3:  # register / unregister the game-only hotkeys (F5)
                 for name, g in self.game_only.items():
                     if msg.wParam and not g["registered"]:
                         mods, vk = g["combo"]
@@ -106,8 +100,6 @@ class HotkeyThread(threading.Thread):
                         user32.UnregisterHotKey(None, g["id"])
                         self.ids.pop(g["id"], None)
                         g["registered"] = False
-                ev = self.game_only.get("evaluate")
-                self.eval_registered = bool(ev and ev["registered"])
             elif msg.message == WM_APP + 2:
                 break
         for i in list(self.ids):
@@ -117,8 +109,12 @@ class HotkeyThread(threading.Thread):
         if IS_WIN and self.tid:
             user32.PostThreadMessageW(self.tid, WM_APP + 1, 1 if on else 0, 0)
 
-    def set_eval(self, on):
-        """Register (on=True) or release the game-only hotkeys (Ctrl+D price check, F5 hideout). Called by the focus poll."""
+    def registered(self):
+        """Names of the hotkeys currently registered with Windows (dashboard / diagnostics)."""
+        return sorted(set(self.ids.values()) - {"esc"})
+
+    def set_game_hotkeys(self, on):
+        """Register (on=True) or release the game-only hotkeys (F5 hideout). Called by the focus poll."""
         if IS_WIN and self.tid and self.game_only:
             want = bool(on)
             if any(g["registered"] != want for g in self.game_only.values()):
@@ -182,16 +178,13 @@ def single_instance(name="PoE2Companion_SingleInstance"):
     return kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
 
 
-# ------------------------------------------------------------------ v1.3.2: send Ctrl+C to the game (price check on Ctrl+D)
-VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_C, VK_D = 0x10, 0x11, 0x12, 0x5B, 0x5C, 0x43, 0x44
+# ------------------------------------------------------------------ SendInput structs (F5 -> /hideout)
+VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN = 0x10, 0x11, 0x12, 0x5B, 0x5C
 KEYEVENTF_KEYUP = 0x0002
 INPUT_KEYBOARD = 1
 INJECT_TAG = 0x50324343   # marks our own injected events
 
-# v1.3.6: ONE shared SendInput struct set for both send_copy (Ctrl+D) and send_chat_command (F5).
-# Previously each function defined its own local INPUT class; F5 set user32.SendInput.argtypes to POINTER(its INPUT),
-# so the next Ctrl+D passed a different INPUT array type -> ctypes.ArgumentError
-# "expected LP_INPUT instance instead of INPUT_Array_N" and no popup until the app was restarted.
+# v1.3.6: ONE shared SendInput struct set (module level) so user32.SendInput.argtypes never changes between calls.
 if IS_WIN:
     ULONG_PTR = ctypes.c_size_t
 
@@ -220,36 +213,6 @@ if IS_WIN:
 
 def _key_down(vk):
     return bool(user32.GetAsyncKeyState(vk) & 0x8000)
-
-
-def send_copy():
-    """Press Ctrl+C for the user (PoE 2 copies the hovered item). Only keys that are NOT physically held are
-    pressed/released by us, so a Ctrl the user is still holding is never released ("stuck Ctrl").
-    Returns False if Alt / Win / Shift are held (would turn Ctrl+C into another shortcut)."""
-    if not IS_WIN:
-        return False
-    if _key_down(VK_MENU) or _key_down(VK_LWIN) or _key_down(VK_RWIN) or _key_down(VK_SHIFT):
-        return False
-    def ev(vk, up=False):
-        i = INPUT()
-        i.type = INPUT_KEYBOARD
-        i.ki = KEYBDINPUT(vk, user32.MapVirtualKeyW(vk, 0), KEYEVENTF_KEYUP if up else 0, 0, INJECT_TAG)
-        return i
-
-    seq = []
-    if _key_down(VK_D):
-        seq.append(ev(VK_D, True))          # the hotkey swallowed D's key-down; release it so the game never sees Ctrl+D
-    ctrl_held = _key_down(VK_CONTROL)
-    if not ctrl_held:
-        seq.append(ev(VK_CONTROL))
-    seq += [ev(VK_C), ev(VK_C, True)]
-    if not ctrl_held:
-        seq.append(ev(VK_CONTROL, True))
-    arr = (INPUT * len(seq))(*seq)
-    sent = user32.SendInput(len(seq), arr, ctypes.sizeof(INPUT))
-    if sent != len(seq):
-        log.warning("SendInput Ctrl+C: chỉ gửi được %s/%s sự kiện", sent, len(seq))
-    return sent == len(seq)
 
 
 # ------------------------------------------------------------------ v1.3.4: F5 -> /hideout

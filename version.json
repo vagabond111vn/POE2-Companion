@@ -1,6 +1,6 @@
 {
-  "version": "1.3.9",
-  "released_at": "2026-12-13",
+  "version": "1.4.0",
+  "released_at": "2026-12-17",
   "min_python": "3.10",
-  "notes": "Currency & Flipping — giá mua/bán thực tế hơn: (1) Kèo Spread không còn dựa vào đỉnh/đáy wick của giờ (vd Fracturing Orb ⇄ Chaos 21–44): giá khớp trong giờ bị kẹp về ±6% quanh giá TB; giá MUA đặt cao hơn đáy thực tế 1 bậc (đứng trên lệnh mua đang chờ thay vì nằm dưới, ví dụ mua 29 khi trong game đã có lệnh mua 30), giá BÁN đặt thấp hơn đỉnh thực tế 1 bậc. (2) Loại kèo khi giá TB đang trôi >8% so với 3 giờ trước (thị trường đang chạy, dữ liệu giờ không còn khớp sổ lệnh live) và kèo chỉ xuất hiện đúng 1 giờ; mỗi kèo có 'giá mua tối đa còn lời' để đối chiếu với giá thật trong game. (3) Vòng chéo 3 chân: thêm đệm 1.5%/chân và loại vòng có chân đang trôi giá. (4) Dashboard hiện độ cũ của snapshot GGG (API công khai chỉ cập nhật theo giờ, không có sổ lệnh live); máy tính flip tự điền giá theo cùng công thức; cài đặt mới: kẹp wick, chen hàng, lệch xu hướng tối đa. Giữ nguyên: số lượng nguyên, bấm tên item để copy."
+  "notes": "Gỡ bỏ soi giá Ctrl+D (popup giá, live trade2, auto-soi Ctrl+C) — Ctrl+D trong game không còn bị app bắt. MỚI: Giá Expedition tự động — click Verisium Remnant, khi bảng Runeshape Combinations mở app tự hiện giá từng phần thưởng ngay cạnh bảng (tổng theo số lượng, giá/cái, ★ lựa chọn đáng tiền nhất), tự ẩn khi đóng bảng hoặc rời game. Đọc màn hình bằng Windows OCR có sẵn (không cài thêm, không gửi phím vào game), giá từ cache Currency Exchange / poe.ninja / poe2scout (không thêm request trade2). Bật/tắt trong Cài đặt hoặc menu tray; trạng thái trên Dashboard và /api/expedition."
 }

@@ -1,4 +1,4 @@
-"""v1.3.5: PoE 2 Currency Exchange index for the Ctrl+D price-check popup.
+"""v1.3.5: PoE 2 Currency Exchange index (item prices for the Expedition overlay, flipping and the price list).
 
 Source: GGG's official public Currency Exchange hourly history
   GET https://web.poecdn.com/api/currency-exchange/poe2/<unix_hour>

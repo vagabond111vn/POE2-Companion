@@ -9,7 +9,6 @@ v1.2 (2026-12-12): level-aware scoring for campaign/leveling items.
 import re
 from itemparser import parse_item, extract_stats, CURRENCY_CLASSES
 from presets import STATS, MARKET_WEIGHTS
-from prices import _n
 
 EQUIP_CLASSES = {"Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers", "Foci", "Quivers", "Rings",
                  "Amulets", "Belts", "Bows", "Crossbows", "Wands", "Staves", "Sceptres", "Quarterstaves", "Spears",
@@ -240,7 +239,7 @@ def evaluate(text, store, prices):
     if leveling:
         res["tags"].append("Chuẩn level ~%d" % stage)
 
-    # ---------------- Unique (bulk snapshot + live trade2 check, see prices.py)
+    # ---------------- Unique (bulk snapshot, see prices.py)
     if rar == "Unique":
         return _eval_unique(item, res, prof, stage, refs, cfg, prices)
 
@@ -430,8 +429,7 @@ def _eval_unique(item, res, prof, stage, refs, cfg, prices):
     res["score"] = round(score)
     wear = score >= prof.get("wear_score", 45)
 
-    live_on = cfg.get("live_trade", True)
-    live = prices.live_cached(name, base, corr) if live_on else None
+    # v1.4.0: live trade2 price check (Ctrl+D popup) removed -> bulk snapshot only
     est, src, qty, conf = None, "", 0, ""
     price = {}
     # ---- bulk snapshot line
@@ -458,31 +456,6 @@ def _eval_unique(item, res, prof, stage, refs, cfg, prices):
     else:
         lines.append("⚠ Chưa có giá bulk cho '%s' (%s) — league %s còn mới." % (name, base, prices.data.get("league")))
 
-    # ---- live trade2 (Exiled-Exchange-2 style: cheapest listings, lowball/price-fixer removed)
-    if live and not live.get("error"):
-        if live.get("n"):
-            est, src, conf = live["est"], "live trade", "live"
-            qty = live.get("total") or live["n"]
-            price.update({"live_low_ex": live["low"], "live_est_ex": live["est"], "live_med_ex": live["med"],
-                          "listings": live.get("total"), "trade_url": live.get("url")})
-            lines.insert(0, "Live trade: rẻ nhất %s · giá ~%s (trung vị %d listing rẻ nhất) · %s đang bán%s" % (
-                prices.fmt2(live["low"]), prices.fmt2(live["est"]), min(5, live["n"]), live.get("total"),
-                (" · bỏ %d giá thấp bất thường" % live["dropped"]) if live.get("dropped") else ""))
-            if live["n"] >= 2:
-                lines.insert(1, "Dải giá 10 rẻ nhất: %s → %s (trung vị %s)" % (_n(live["low"]), _n(live["high"]), _n(live["med"])))
-        else:
-            price["trade_url"] = live.get("url")
-            lines.insert(0, "Live trade: 0 listing đang bán (%s) — hiếm / chưa ai bán, giá bulk chỉ để tham khảo" % live.get("status"))
-        if live.get("url"):
-            res["trade_url"] = live["url"]
-    elif live and live.get("error"):
-        lines.insert(0, "⚠ Live trade lỗi: %s (dùng giá bulk)" % live["error"])
-    elif live_on and prices.live_blocked_for() > 0:
-        lines.insert(0, "⚠ Live trade tạm bị giới hạn tốc độ (~%ds), dùng giá bulk" % prices.live_blocked_for())
-    elif live_on:
-        res["live_query"] = {"name": name, "base": base, "corrupted": corr}
-        lines.insert(0, "⏳ Đang check giá live trade2… (vài giây, popup tự cập nhật)")
-
     if est is not None:
         price.update({"each_ex": est, "fmt": prices.fmt2(est), "src": src, "qty": qty})
         res["price"] = price
@@ -494,7 +467,7 @@ def _eval_unique(item, res, prof, stage, refs, cfg, prices):
         res["tags"].append("Hợp build (%d/100)" % score)
 
     # ---- verdict
-    soft = est is not None and conf in ("ref", "low")   # no live price and bulk data is only a reference / thin
+    soft = est is not None and conf in ("ref", "low")   # bulk data is only a reference / thin
     tail = " · tham khảo" if soft else ""
     if soft and est >= sell_ex:
         res["verdict"], res["verdict_kind"] = "Có thể đáng tiền — check trade (tham khảo ~%s)" % prices.fmt2(est), "info"

@@ -83,6 +83,8 @@ def start_server(app, port):
                     return self._send(200, app.updater.status())
                 if u.path == "/api/datasync":
                     return self._send(200, app.datasync.status())
+                if u.path == "/api/expedition":
+                    return self._send(200, app.expedition.status(full=True) if app.expedition else {"enabled": False, "state": "off"})
                 if u.path == "/api/last_eval":
                     return self._send(200, {"eval": app.last_eval})
                 return self._send(404, {"error": "not found"})
@@ -98,11 +100,17 @@ def start_server(app, port):
                 b = self._body()
                 if u.path == "/api/config":
                     allowed = {"league", "client_txt", "filter_dir", "base_filter", "filter_auto_update", "filter_interval_min",
-                               "price_interval_min", "auto_eval_on_copy", "only_when_game_focused", "overlay_timeout_s",
+                               "price_interval_min", "expedition_overlay",
                                "thresholds", "filter_waystone_min_tier", "filter_min_trades", "waystone_avoid", "hotkeys", "guide_width",
-                               "style_filter", "flip", "flip_league", "flip_watchlist", "live_trade", "unique_ref_league"}
+                               "style_filter", "flip", "flip_league", "flip_watchlist", "unique_ref_league"}
                     patch = {k: v for k, v in b.items() if k in allowed}
+                    if isinstance(patch.get("hotkeys"), dict):
+                        patch["hotkeys"].pop("evaluate", None)      # v1.4.0: Ctrl+D price check removed
+                    if "expedition_overlay" in patch:
+                        patch["expedition_overlay"] = bool(patch["expedition_overlay"])
                     app.store.update_config(patch)
+                    if "expedition_overlay" in patch and app.expedition:
+                        app.expedition.wake()
                     if "client_txt" in patch:
                         app._detected = None
                     log.info("Đã lưu cài đặt: %s", ", ".join(patch))
@@ -159,12 +167,6 @@ def start_server(app, port):
                             app.store.config["active_profile"] = next(iter(PRESET_PROFILES))
                         app.store.save_config()
                     return self._send(200, {"ok": True})
-                if u.path == "/api/pricecheck":
-                    # full price check without overlay (dashboard / tests): {text, live=true, force=false}
-                    from itemparser import looks_like_item
-                    if not looks_like_item(b.get("text", "")):
-                        return self._send(400, {"error": "not a PoE 2 item"})
-                    return self._send(200, {"pricecheck": app.pricecheck_sync(b["text"], bool(b.get("live", True)), bool(b.get("force")))})
                 if u.path == "/api/evaluate":
                     res = app.evaluate_text(b.get("text", ""), show=bool(b.get("show")))
                     return self._send(200, {"eval": res})
@@ -177,9 +179,6 @@ def start_server(app, port):
                 if u.path == "/api/prices/refresh":
                     app.refresh_prices(then_filter=bool(b.get("filter", False)))
                     return self._send(200, {"ok": True, "started": True})
-                if u.path == "/api/prices/unique_live":
-                    r = app.prices.live_unique(b.get("name", ""), b.get("base", ""), bool(b.get("corrupted")), force=True)
-                    return self._send(200, {"live": r})
                 if u.path == "/api/filter/generate":
                     return self._send(200, app.generate_filter())
                 if u.path == "/api/flipping/refresh":
@@ -253,9 +252,10 @@ def state(app):
         "session": {k: v for k, v in app.map_session.items() if k != "seen"},
         "client_txt": app.client_txt_path(), "watcher": w.status if w else "off",
         "watcher_lines": w.lines_seen if w else 0,
-        "hotkeys": app.store.config.get("hotkeys"), "hotkeys_failed": hk.failed if hk else [],
+        "hotkeys": {k: v for k, v in (app.store.config.get("hotkeys") or {}).items() if k != "evaluate"},
+        "hotkeys_failed": hk.failed if hk else [], "hotkeys_registered": hk.registered() if hk else [],
         "profile": app.store.profile()["name"], "active_profile": app.store.config.get("active_profile"),
-        "auto_eval": app.store.config.get("auto_eval_on_copy"),
+        "expedition": app.expedition.status() if app.expedition else {"enabled": bool(app.store.config.get("expedition_overlay", True)), "state": "off"},
         "guide_visible": bool(app.hud and app.hud.visible),
         "last_eval": app.last_eval, "equipped": app.store.state.get("equipped", {}),
         "update": {k: v for k, v in app.updater.status().items() if k in ("current", "latest", "available", "checked_at", "error", "phase", "mode", "notes", "auto_apply")},

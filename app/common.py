@@ -12,7 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.3.9"
+VERSION = "1.4.0"
 APP_VERSION = VERSION
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
@@ -81,17 +81,16 @@ DEFAULT_CONFIG = {
     "filter_auto_update": True,
     "filter_interval_min": 90,
     "price_interval_min": 30,
-    "auto_eval_on_copy": False,       # v1.3.2: price check is on Ctrl+D; True = ALSO pop up on every Ctrl+C (legacy)
-    "only_when_game_focused": True,   # auto-eval only when PoE2 window is focused
-    "overlay_timeout_s": 25,
-    "live_trade": True,               # Unique price-check on pathofexile.com trade2 after Ctrl+C (async, cached 20 min)
+    # v1.4.0: Expedition "Runeshape Combinations" panel -> automatic price overlay (screen OCR, no hotkey, no trade2)
+    "expedition_overlay": True,
+    "expedition_poll_ms": 450,        # watcher period while PoE 2 is focused (idle / unfocused = nothing captured)
     "unique_ref_league": "auto",      # previous league used as price reference while the new league has no unique data
     "guide_visible": True,
     "guide_collapsed": False,
     "guide_pos": [None, None],
     "guide_width": 380,
-    # v1.3.2: price check = Ctrl+D (registered only while PoE 2 is focused; the app then sends Ctrl+C to copy the item)
-    "hotkeys": {"evaluate": "Ctrl+D", "hideout": "F5", "guide": "Ctrl+Alt+Z", "equip": "Ctrl+Alt+E", "refresh": "Ctrl+Alt+R"},
+    # v1.4.0: the Ctrl+D price check was removed; F5 is registered only while PoE 2 is focused
+    "hotkeys": {"hideout": "F5", "guide": "Ctrl+Alt+Z", "equip": "Ctrl+Alt+E", "refresh": "Ctrl+Alt+R"},
     "thresholds": {"divine_tier_div": 1.0, "high_ex": 25, "mid_ex": 4, "sell_ex": 3},
     "filter_waystone_min_tier": 15,
     "filter_min_trades": 3,
@@ -156,7 +155,7 @@ class Store:
     def _migrate(self):
         """v1.3.0: price check is triggered by plain Ctrl+C only (no Ctrl+Alt+C / Ctrl+Alt+D hotkey needed)."""
         c = self.config
-        if c.get("cfg_migrated") not in ("1.3.0", "1.3.2", "1.3.4"):
+        if c.get("cfg_migrated") not in ("1.3.0", "1.3.2", "1.3.4", "1.4.0"):
             hk = c.setdefault("hotkeys", {})
             if (hk.get("evaluate") or "") in ("", "Ctrl+Alt+D", "Ctrl+Alt+C"):
                 hk["evaluate"] = ""
@@ -165,7 +164,7 @@ class Store:
                 c["overlay_timeout_s"] = 25
             c["cfg_migrated"] = "1.3.0"
             log.info("Config migrate -> 1.3.0 (Ctrl+C price check, hotkey Soi do tat)")
-        if c.get("cfg_migrated") not in ("1.3.2", "1.3.4"):
+        if c.get("cfg_migrated") not in ("1.3.2", "1.3.4", "1.4.0"):
             # v1.3.2: price check moves from auto-Ctrl+C to the Ctrl+D hotkey
             c.setdefault("hotkeys", {})["evaluate"] = "Ctrl+D"
             c["auto_eval_on_copy"] = False
@@ -178,6 +177,14 @@ class Store:
                 hk["hideout"] = "F5"
             c["cfg_migrated"] = "1.3.4"
             log.info("Config migrate -> 1.3.4 (F5 ve Hideout)")
+        if c.get("cfg_migrated") == "1.3.4":
+            # v1.4.0: Ctrl+D price check (and the legacy Ctrl+C auto price check / live trade2 popup) removed
+            c.setdefault("hotkeys", {}).pop("evaluate", None)
+            for k in ("auto_eval_on_copy", "only_when_game_focused", "overlay_timeout_s", "live_trade"):
+                c.pop(k, None)
+            c.setdefault("expedition_overlay", True)
+            c["cfg_migrated"] = "1.4.0"
+            log.info("Config migrate -> 1.4.0 (bo Ctrl+D soi gia, them overlay gia Expedition)")
 
     def save_config(self):
         with _lock:
