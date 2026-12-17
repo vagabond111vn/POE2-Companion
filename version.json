@@ -1,6 +1,6 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "released_at": "2026-12-17",
   "min_python": "3.10",
-  "notes": "Bỏ overlay giá Expedition tự viết. Giá Runeshape Combinations do RuneshapePriceChecker hiển thị, chạy ẩn như một phần của Companion: bản sao nằm trong tools\\rpc (không đưa lên Git), Companion mở nó ẩn khi khởi động, ẩn cửa sổ dashboard của nó, tắt tự cập nhật/khởi động cùng Windows của nó và đóng nó khi Companion thoát (kể cả khi Companion bị tắt đột ngột). Bản cài riêng của RuneshapePriceChecker, shortcut Start Menu/Desktop và autostart được gỡ. Dashboard có công tắc 'Runeshape price overlay (RuneshapePriceChecker)', dòng trạng thái và ô League. Giữ nguyên F5 /hideout, Ctrl+Alt+Z/E/R, cxindex, giá và dashboard."
+  "notes": "Sửa lỗi overlay Runeshape hiện N/A đỏ cho mọi dòng tiền tệ (vd Greater Chaos/Exalted/Regal Orb) ở v1.4.3: lúc khởi động, poe2scout đôi khi quá 10 giây khi tải nhóm currency, RPC bỏ qua nhóm đó và giữ bảng giá không có tiền tệ tới lần làm mới 15 phút sau. Không phải do chuyển RPC vào tools\\rpc: cài đặt, league và nguồn giá không đổi, poe2scout vẫn có đủ Greater orb. Nay Companion đọc log mới nhất của RPC; nếu lần làm mới giá gần nhất bị thiếu nhóm currency thì khởi động lại RPC (ẩn) để tải lại, tối đa 6 lần, cách nhau ít nhất 90 giây."
 }

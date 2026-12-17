@@ -142,6 +142,29 @@ def hide_dashboard(pids):
 def _kill(pid):
     subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=NOWIN, timeout=20)
 
+LOG_DIR = os.path.join(RPC_DIR, "logs")
+
+
+def currency_state():
+    try:
+        logs = sorted((os.path.join(LOG_DIR, f) for f in os.listdir(LOG_DIR) if f.endswith(".txt")), key=os.path.getmtime)
+        if not logs:
+            return None
+        with open(logs[-1], encoding="utf-8", errors="ignore") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    state, fails, start = None, 0, 0
+    for i, ln in enumerate(lines):
+        if "Pricing cache refreshed" in ln:
+            window = "\n".join(lines[start:i])
+            start = i + 1
+            if "type currency" in window:
+                state, fails = "ok", 0
+            elif "failed to parse currency" in window or "fetching currency" in window:
+                state, fails = "missing", fails + 1
+    return (state, fails, os.path.getmtime(logs[-1])) if state else None
+
 
 class RuneshapeManager:
     def __init__(self, app):
@@ -154,6 +177,8 @@ class RuneshapeManager:
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._fail_at = 0
+        self._cur_retry_at = 0
+        self._cur_retries = 0
         self._lock = threading.Lock()
 
     def enabled(self):
@@ -229,6 +254,7 @@ class RuneshapeManager:
         self._remove_standalone()
         if any(_ours(path) for _, path in _procs()):
             self.state, self.error = "running", None
+            self._check_currency()
             return
         tune_cfg(self._league())
         si = subprocess.STARTUPINFO()
@@ -240,6 +266,21 @@ class RuneshapeManager:
         time.sleep(4)
         self.hidden += hide_dashboard({self.proc.pid})
         self.state = "running" if self.proc.poll() is None else "starting"
+
+    def _check_currency(self):
+        cs = currency_state()
+        if not cs:
+            return
+        state, fails, _ = cs
+        if state == "ok":
+            self._cur_retries = 0
+            return
+        if self._cur_retries >= 6 or time.time() - self._cur_retry_at < 90:
+            return
+        self._cur_retry_at = time.time()
+        self._cur_retries += 1
+        log.warning("Runeshape overlay: poe2scout currency loi (%s lan), khoi dong lai RPC de tai lai gia currency", fails)
+        self._kill_ours()
 
     def _assign_job(self, proc):
         try:
