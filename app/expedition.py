@@ -16,11 +16,12 @@ How (ToS-safe, read-only):
     priced from the Currency Exchange index / poe.ninja / poe2scout snapshot already cached by PriceBook
     (no extra web requests, no trade2 calls). Nothing is ever sent to the game.
 """
-import difflib, json, os, queue, re, subprocess, sys, threading, time
+import difflib, json, os, queue, re, subprocess, sys, threading, time, unicodedata
 from common import CACHE_DIR, log
 
 IS_WIN = sys.platform == "win32"
 OCR_TIMEOUT_S = 6.0
+OCR_SCALE = 1.5
 FULL_MIN_GAP_S = 2.0        # at most one click-triggered full-window OCR per 2 s
 IDLE_SCAN_S = 6.0           # background full scan while PoE 2 is focused and no list is open
 CLICK_DELAYS = (0.45, 1.1)  # after a left click: scans of the learned list position (+ one full scan)
@@ -34,9 +35,14 @@ PS1_PATH = os.path.join(CACHE_DIR, "ocr_win.ps1")
 # rewards that have no single market price
 UNPRICEABLE = {"rare unique item": "Unique ngẫu nhiên", "very rare unique item": "Unique hiếm ngẫu nhiên",
                "random currency": "Currency ngẫu nhiên"}
+GENERIC_UNIQUES = tuple("Unique " + c for c in (
+    "Body Armour", "Boots", "Gloves", "Helmet", "Amulet", "Belt", "Bow", "Crossbow", "Focus", "Jewellery",
+    "One Hand Mace", "Quarterstaff", "Quiver", "Ring", "Sceptre", "Shield", "Spear", "Staff", "Sword",
+    "Talisman", "Two Hand Mace", "Wand"))
+UNPRICEABLE.update({n.lower(): "Unique ngẫu nhiên" for n in GENERIC_UNIQUES})
 
 # All Runeshape Combination rewards (PoE 2 1.0: game8 + poe2db lists, 13 Dec 2026). Quantity is parsed separately.
-REWARDS = (
+REWARDS = GENERIC_UNIQUES + (
     "Adaptive Alloy",
     "Adept Rune",
     "Aldur's Legacy",
@@ -318,6 +324,7 @@ while ($true) {
 # ------------------------------------------------------------------ text helpers
 def norm(s):
     s = (s or "").replace("\u2019", "'").replace("\u2018", "'").replace("\u0060", "'").lower()
+    s = "".join(ch for ch in unicodedata.normalize("NFKD", s) if not unicodedata.combining(ch))
     s = re.sub(r"[^a-z0-9' ()]+", " ", s)
     return re.sub(r"\s+", " ", s).strip()
 
@@ -471,7 +478,12 @@ def _aligned(rows, hh):
     mcx = med([(r["b"][0] + r["b"][2]) / 2.0 for r in rows])
     left = [r for r in rows if abs(r["b"][0] - mx0) <= tol]
     cent = [r for r in rows if abs((r["b"][0] + r["b"][2]) / 2.0 - mcx) <= tol]
-    keep = left if len(left) >= max(3, 0.75 * len(cent)) else cent     # reward names are normally left-aligned
+    mx1 = med([r["b"][2] for r in rows])
+    right = [r for r in rows if abs(r["b"][2] - mx1) <= tol]
+    if len(right) >= max(len(left), len(cent)):
+        keep = right
+    else:
+        keep = left if len(left) >= max(3, 0.75 * len(cent)) else cent
     keep.sort(key=lambda r: r["b"][1])
     # a list is contiguous: cut at a vertical gap much larger than the typical row pitch
     if len(keep) >= 3:
@@ -536,7 +548,7 @@ class WinOcr:
             if time.time() > end:
                 return None
 
-    def recognize(self, png_path):
+    def recognize(self, png_path, scale=1.0):
         with self.lock:
             if self.p is None or self.p.poll() is not None:
                 self._start()
@@ -556,7 +568,11 @@ class WinOcr:
             lines = r.get("lines") or []
             if isinstance(lines, dict):
                 lines = [lines]
-            return [l for l in lines if l.get("t") and l.get("b")]
+            lines = [l for l in lines if l.get("t") and l.get("b")]
+            if scale != 1.0:
+                for l in lines:
+                    l["b"] = [int(round(v / scale)) for v in l["b"]]
+            return lines
 
     def close(self):
         p, self.p = self.p, None
@@ -569,6 +585,76 @@ class WinOcr:
                 p.kill()
             except Exception:
                 pass
+
+
+RPC_PROFILES = ((900, 43, 128, 414, 447), (1080, 52, 154, 497, 536), (1440, 69, 205, 663, 715), (2160, 104, 308, 994, 1072))
+PANEL_RIGHT_H = 0.60
+PANEL_BOTTOM_H = 0.62
+
+
+def rpc_profile(cw, ch):
+    pts = RPC_PROFILES
+    lo = max([p for p in pts if p[0] <= ch], default=pts[0])
+    up = min([p for p in pts if p[0] >= ch], default=pts[-1])
+    t = 0.0 if up[0] == lo[0] else (ch - lo[0]) / (up[0] - lo[0])
+    return [lo[i] + (up[i] - lo[i]) * t for i in range(1, 5)]
+
+
+def panel_region(rect):
+    l, t, r, b = rect
+    cw, ch = r - l, b - t
+    ox, oy, w, h = rpc_profile(cw, ch)
+    x0, y0 = int(ox), int(oy)
+    x1 = max(int(ox + w), int(ch * PANEL_RIGHT_H))
+    y1 = max(int(oy + h), int(ch * PANEL_BOTTOM_H))
+    x1, y1 = min(cw, x1), min(ch, y1)
+    return (x0, y0, x1, y1, int(w), int(h))
+
+
+def panel_open_check(rgb, w, h):
+    sx0, sx1, sy1 = int(w * 0.30), int(w * 0.98), int(h * 0.26)
+    strip = rgb.crop((sx0, 0, max(sx0 + 1, sx1), max(1, sy1)))
+    px = strip.tobytes()
+    n = len(px) // 3
+    if not n:
+        return False, 0, 0
+    total, black = 0, 0
+    for i in range(0, n * 3, 3):
+        sm = px[i] + px[i + 1] + px[i + 2]
+        total += sm
+        if sm < 20:
+            black += 1
+    avg = total // (3 * n)
+    return avg > 120 and black >= 60, avg, black
+
+
+def grab_rgb(rect):
+    from PIL import ImageGrab
+    return ImageGrab.grab(bbox=rect, all_screens=True).convert("RGB")
+
+
+def parse_rows(lines, matcher, prices=None, region=None):
+    rows, seen_y = [], []
+    for l in sorted(lines, key=lambda l: (l["b"][1], l["b"][0])):
+        if is_header(l["t"]):
+            continue
+        qty, raw_name = split_qty(l["t"])
+        name, score = matcher.match(raw_name)
+        if not name:
+            continue
+        x0, y0, x1, y1 = l["b"]
+        yc = (y0 + y1) / 2.0
+        if any(abs(yc - s) < 12 for s in seen_y):
+            continue
+        seen_y.append(yc)
+        r = {"raw": l["t"], "qty": qty, "name": name, "score": score, "b": [x0, y0, x1, y1]}
+        r.update(price_reward(prices, name, qty))
+        rows.append(r)
+    priced = [r for r in rows if r["total_ex"] is not None]
+    best = max(priced, key=lambda r: r["total_ex"]) if priced else None
+    for r in rows:
+        r["best"] = r is best
+    return rows, best
 
 
 # ------------------------------------------------------------------ screen helpers (Windows)
@@ -611,7 +697,7 @@ def game_client_rect():
 
 
 def grab(rect):
-    from PIL import ImageGrab, ImageOps
+    from PIL import Image, ImageGrab, ImageOps
     img = ImageGrab.grab(bbox=rect, all_screens=True).convert("L")
     # PoE UI = light text on dark panels; Windows OCR reads dark-on-light more reliably
     return ImageOps.invert(ImageOps.autocontrast(img, cutoff=1))
@@ -656,6 +742,9 @@ class RuneshapeWatcher:
         self._matcher = None
         self._matcher_t = 0
         self.thread = None
+        self._bright = self._dark = 0
+        self._open = False
+        self.panel_avg = self.panel_black = 0
 
     # -------------------------------------------------- public
     def start(self):
@@ -682,6 +771,7 @@ class RuneshapeWatcher:
              "ocr_lang": self.ocr.lang, "ocr_ms_avg": round(sum(ms) / len(ms)) if ms else None,
              "scans": self.scans, "full_scans": self.full_scans, "opens": self.opens,
              "last_found": self.last_found, "learned_pos": self.app.store.config.get("expedition_header_rel")}
+        s["panel_avg"], s["panel_black"], s["panel_open"] = self.panel_avg, self.panel_black, self._open
         if self.panel:
             s["best"], s["best_ex"], s["n_rows"] = self.panel.get("best"), self.panel.get("best_ex"), len(self.panel["rows"])
         if full:
@@ -715,8 +805,11 @@ class RuneshapeWatcher:
         else:
             box = rect
         img = grab(box)
+        if OCR_SCALE != 1.0:
+            from PIL import Image
+            img = img.resize((int(img.width * OCR_SCALE), int(img.height * OCR_SCALE)), Image.LANCZOS)
         scan_png = save_scan(img)
-        lines = self.ocr.recognize(scan_png)
+        lines = self.ocr.recognize(scan_png, OCR_SCALE)
         self.scans += 1
         self.last_scan = time.monotonic()
         if not sub:
@@ -739,6 +832,41 @@ class RuneshapeWatcher:
             except Exception:
                 pass
         return p
+
+    def _scan_region(self, rect):
+        rx0, ry0, rx1, ry1, pw, ph = panel_region(rect)
+        l, t = rect[0], rect[1]
+        box = (l + rx0, t + ry0, l + rx1, t + ry1)
+        rgb = grab_rgb(box)
+        raw, avg, black = panel_open_check(rgb.crop((0, 0, min(pw, rgb.width), min(ph, rgb.height))), pw, ph)
+        if raw:
+            self._bright, self._dark = self._bright + 1, 0
+        else:
+            self._dark, self._bright = self._dark + 1, 0
+        if not self._open and self._bright >= 2:
+            self._open = True
+        elif self._open and self._dark >= 3:
+            self._open = False
+        self.panel_avg, self.panel_black = avg, black
+        if not self._open:
+            return None
+        from PIL import Image, ImageOps
+        img = ImageOps.invert(ImageOps.autocontrast(rgb.convert("L"), cutoff=1))
+        if OCR_SCALE != 1.0:
+            img = img.resize((int(img.width * OCR_SCALE), int(img.height * OCR_SCALE)), Image.LANCZOS)
+        lines = self.ocr.recognize(save_scan(img), OCR_SCALE)
+        self.scans += 1
+        self.last_scan = time.monotonic()
+        rows, best = parse_rows(lines, self.matcher(), self.app.prices)
+        if not rows:
+            return None
+        for r in rows:
+            r["b"] = [r["b"][0] + box[0], r["b"][1] + box[1], r["b"][2] + box[0], r["b"][3] + box[1]]
+        top = min(r["b"][1] for r in rows)
+        bot = max(r["b"][3] for r in rows)
+        return {"header": [box[0], top, box[2], top + 20], "header_text": "region", "rows": rows,
+                "bbox": [box[0], top, box[2], bot], "best": best["name"] if best else None,
+                "best_ex": best["total_ex"] if best else None, "game": list(rect), "region": list(box)}
 
     def _learned_sub(self, rect):
         """Crop (client coords) around the last place the list header was seen, if any."""
@@ -807,36 +935,19 @@ class RuneshapeWatcher:
                     self.stop_evt.wait(0.5)
                     continue
                 now = time.monotonic()
-                poll = max(0.25, float(self.app.store.config.get("expedition_poll_ms", 450)) / 1000.0)
-                if self.mouse.clicked() and not self.shown:
-                    self.pending = [now + d for d in CLICK_DELAYS]
-                if self.shown:
-                    if now - self.last_scan >= poll:
-                        p = self._scan(rect, self._open_sub(rect))
-                        if p:
-                            self._found(p, rect)
-                        else:
-                            self._miss()
-                else:
-                    if self.state != "open":
+                poll = max(0.2, float(self.app.store.config.get("expedition_poll_ms", 450)) / 1000.0)
+                if now - self.last_scan >= poll:
+                    p = self._scan_region(rect)
+                    self.last_scan = time.monotonic()
+                    if p:
+                        self._found(p, rect)
+                    elif self.shown:
+                        self.misses += 1
+                        if not self._open or self.misses >= 4:
+                            self.shown, self.panel, self.state = False, None, "watching"
+                            self.on_hide()
+                    elif self.state != "open":
                         self.state = "watching"
-                    due = [x for x in self.pending if x <= now]
-                    if due:
-                        self.pending = [x for x in self.pending if x > now]
-                        p = None
-                        sub = self._learned_sub(rect)
-                        if sub:
-                            p = self._scan(rect, sub)
-                        # full-window scan: on the last click-scan when a learned position exists, else right away
-                        if not p and now - self.last_full >= FULL_MIN_GAP_S and (not self.pending or not sub):
-                            p = self._scan(rect)
-                        if p:
-                            self.pending = []
-                            self._found(p, rect)
-                    elif now - self.last_full >= IDLE_SCAN_S and now - self.last_scan >= 1.0:
-                        p = self._scan(rect)
-                        if p:
-                            self._found(p, rect)
                 self.error = None
             except Exception as e:
                 msg = str(e)

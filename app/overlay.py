@@ -108,7 +108,6 @@ class ExpeditionOverlay:
             u = ctypes.windll.user32
             GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT = -20, 0x80000, 0x20
             u.SetWindowLongW(self.hwnd, GWL_EXSTYLE, u.GetWindowLongW(self.hwnd, GWL_EXSTYLE) | WS_EX_LAYERED | WS_EX_TRANSPARENT)
-            u.SetWindowDisplayAffinity(self.hwnd, 0x11)      # WDA_EXCLUDEFROMCAPTURE (Win10 2004+)
         except Exception:
             pass
 
@@ -184,6 +183,7 @@ class ExpeditionOverlay:
             self._tag(cv, 0 if right_ok else None, yc, txt, fg, BG, bold=bool(r.get("best")), width=col_w,
                       border=GOLD if r.get("best") else BORDER, left=right_ok)
         self.win.geometry("%dx%d+%d+%d" % (col_w, wh, wx, top))
+        self._place = (int(wx), int(top), int(col_w), int(wh))
         if not self._shown:
             try:
                 import ctypes
@@ -192,7 +192,9 @@ class ExpeditionOverlay:
                 self.win.deiconify()
             self._shown = True
         try:
-            self.win.attributes("-topmost", True)
+            import ctypes
+            x, y, w_, h_ = self._place
+            ctypes.windll.user32.SetWindowPos(self.hwnd, -1, x, y, w_, h_, 0x0010 | 0x0040)
         except Exception:
             pass
 

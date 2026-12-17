@@ -1,6 +1,6 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "released_at": "2026-12-17",
   "min_python": "3.10",
-  "notes": "Sửa overlay giá Expedition (v1.4.0) không hiện giá: tiêu đề 'Runeshape Combinations' trong game dùng font cách điệu, Windows OCR đọc thành 'Ruweshape CnLiwaüows' nên không nhận ra bảng; nay so khớp mờ từ đầu tiêu đề và bỏ qua câu chat/văn bản dài có chữ Runeshape. Sửa lỗi '[Errno 22] Invalid argument' khi ghi ảnh chụp exp_scan.png lúc OCR còn đang đọc file: mỗi lần quét ghi ra file riêng theo vòng, ghi file tạm rồi đổi tên, có thử lại."
+  "notes": "Viết lại overlay giá Expedition theo cách làm của RuneshapePriceChecker: quét một vùng cố định bên trái cửa sổ game (theo độ phân giải, mở rộng để lấy hết chữ phần thưởng), nhận biết bảng Runeshape đang mở bằng độ sáng điểm ảnh của các dòng (không cần OCR tiêu đề 'Runeshape Combinations'), OCR vùng đó và khớp từng dòng phần thưởng, kể cả các dòng 'Unique <loại>' (hiện 'Unique ngẫu nhiên'; danh sách căn phải nên so theo mép phải). Sửa lỗi cửa sổ overlay bị kẹt ở vị trí ngoài màn hình (-3000,-3000) vì Tk bỏ qua toạ độ đặt trước khi hiện: nay đặt lại vị trí bằng SetWindowPos sau khi hiện. Bỏ chế độ ẩn overlay khỏi ảnh chụp để kiểm tra được."
 }

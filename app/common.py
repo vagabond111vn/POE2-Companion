@@ -12,7 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 APP_VERSION = VERSION
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
