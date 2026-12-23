@@ -4,7 +4,7 @@ from logging.handlers import RotatingFileHandler
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
-USER_DIR = os.path.join(ROOT, "user")
+USER_DIR = os.environ.get("POE2C_USER_DIR") or os.path.join(ROOT, "user")   # the env var isolates the tests
 CACHE_DIR = os.path.join(USER_DIR, "cache")
 LOG_DIR = os.path.join(USER_DIR, "logs")
 for d in (USER_DIR, CACHE_DIR, LOG_DIR):
@@ -12,8 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.4.4"
-APP_VERSION = VERSION
+VERSION = "1.4.5"
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
 # ---------- logging (file + in-memory ring for the dashboard) ----------
@@ -126,13 +125,19 @@ def _atomic_write_json(path, obj):
     os.replace(tmp, path)
 
 
+def _keep_bad(path):
+    """Set an unreadable file aside, so saving defaults does not destroy what the user had in it."""
+    os.replace(path, path + ".bad")
+    log.warning("Đã giữ file lỗi ở %s.bad", path)
+
+
 class Store:
     """Thread-safe JSON-backed config + state."""
     def __init__(self):
         self.config = copy.deepcopy(DEFAULT_CONFIG)
         self.state = {"rewards_done": {}, "equipped": {}, "unknown_zones": []}
         try:
-            with open(CONFIG_PATH, encoding="utf-8") as f:
+            with open(CONFIG_PATH, encoding="utf-8-sig") as f:
                 self.config = _deep_merge(DEFAULT_CONFIG, json.load(f))
             # make sure presets exist even after user edits
             for k, v in PRESET_PROFILES.items():
@@ -142,13 +147,15 @@ class Store:
             pass
         except Exception as e:
             log.warning("config.json lỗi, dùng mặc định: %s", e)
+            _keep_bad(CONFIG_PATH)
         try:
-            with open(STATE_PATH, encoding="utf-8") as f:
+            with open(STATE_PATH, encoding="utf-8-sig") as f:
                 self.state.update(json.load(f))
         except FileNotFoundError:
             pass
         except Exception as e:
             log.warning("state.json lỗi: %s", e)
+            _keep_bad(STATE_PATH)
         self.save_config()
 
     def _migrate(self):

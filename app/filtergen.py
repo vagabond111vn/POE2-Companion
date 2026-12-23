@@ -1,5 +1,5 @@
 """Generate PoE2Companion_Dynamic.filter = dynamic price-tier rules + (untouched copy of) a base filter."""
-import os, re, time, configparser
+import os, re, time
 from common import default_filter_dir, log
 
 OUT_NAME = "PoE2Companion_Dynamic.filter"

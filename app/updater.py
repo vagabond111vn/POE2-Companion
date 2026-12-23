@@ -261,22 +261,16 @@ class Updater:
             bdir = self.backup()
             res["backup"] = bdir
             mode = self.mode()
-            how = mode
             if mode == "git":
-                try:
-                    self._apply_git()
-                except Exception as e:
-                    log.warning("git update không được (%s) → chuyển sang tải zip", e)
-                    how = "zip (fallback)"
-                    self._apply_zip()
+                self._apply_git()   # never fall back to zip: it would overwrite local work and leave git behind forever
             else:
                 self._apply_zip()
             new = read_local_version()
-            res.update(ok=True, to=new.get("version"), mode=how, seconds=round(time.time() - t0, 1))
+            res.update(ok=True, to=new.get("version"), mode=mode, seconds=round(time.time() - t0, 1))
             self._pip_if_needed(old_req)
-            self.meta["last_update"] = {"time": t0, "from": VERSION, "to": new.get("version"), "mode": how}
+            self.meta["last_update"] = {"time": t0, "from": VERSION, "to": new.get("version"), "mode": mode}
             self._save_meta()
-            log.info("Cập nhật xong %s → %s (%s) trong %.1fs. Khởi động lại…", VERSION, new.get("version"), how, time.time() - t0)
+            log.info("Cập nhật xong %s → %s (%s) trong %.1fs. Khởi động lại…", VERSION, new.get("version"), mode, time.time() - t0)
             self.last_apply = res
             self.phase = "restarting"
             if self.on_restart:
@@ -313,7 +307,7 @@ class Updater:
             raise UpdateError("git fetch: %s" % (err or out)[:300])
         rc, out, err = self._git(["merge", "--ff-only", "origin/" + self.branch()], timeout=120, auth=False)
         if rc:
-            raise UpdateError("git merge --ff-only: %s" % (err or out)[:300])
+            raise UpdateError("git merge --ff-only không được (repo có sửa đổi hoặc commit riêng? hãy commit/stash rồi thử lại): %s" % (err or out)[:300])
 
     def _download_zip(self):
         repo, br, tok = self.repo(), self.branch(), self.token()

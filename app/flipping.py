@@ -5,7 +5,8 @@ Verified live 12 Dec 2026 (GET https://web.poecdn.com/api/currency-exchange/poe2
   {"next_change_id": <unix_hour+3600>, "markets": [{"league", "market_id": "A|B", "market_pair": [A, B],
     "volume_traded": {A: n, B: m}, "lowest_stock": {..}, "highest_stock": {..}, "lowest_ratio": {A: a, B: b}, "highest_ratio": {..}}]}
   * the base URL without an id returns an old empty page -> we request explicit hour ids.
-  * the newest id (current hour) is still filling up; ids in the future return 404.
+  * an hour is published once, seconds after it closes (checked 23 Dec 2026); the running hour and later ids return 404.
+    So deals cannot be fresher than the last closed hour, and due() asks for it as soon as it exists.
   * A, B are item metadata paths (e.g. Metadata/Items/Currency/CurrencyAddModToRare = Exalted Orb) -> names via RePoE.
   * volume_traded is both sides of all fills in the hour -> vol_B/vol_A = hourly VWAP of A in B.
   * lowest/highest_ratio = min/max market ratio seen in the hour (integer ratios like 1:40), NOT a live order book.
@@ -14,7 +15,8 @@ v1.3.9: the public API has NO bid/ask depth and lags 1-2 hours, so spread prices
   competing bid (band floor + queue_ticks) and the SELL BELOW the likely ask (band ceiling - queue_ticks), and
   markets whose VWAP drifted >max_drift_pct vs the previous hours (price moving -> hourly data stale) are dropped.
 """
-import json, os, re, time, math, threading, urllib.request, urllib.error
+import gzip, json, os, re, time, math, threading, urllib.request, urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from common import CACHE_DIR, DATA_DIR, USER_AGENT, log
 
 CX = "https://web.poecdn.com/api/currency-exchange/poe2"
@@ -29,18 +31,24 @@ EX = "Metadata/Items/Currency/CurrencyAddModToRare"
 DIV = "Metadata/Items/Currency/CurrencyModValues"
 CHAOS = "Metadata/Items/Currency/CurrencyRerollRare"
 BASES = (EX, DIV, CHAOS)
+PUBLISH_DELAY = 10      # seconds after an hour closes before we ask for it
+TOUCH_H = 6             # previous hours checked for "both of our prices were traded"
 BASE_SHORT = {EX: "Ex", DIV: "Div", CHAOS: "Chaos"}
 
 DEFAULT_FLIP = {"capital": 100, "capital_unit": "ex", "min_units": 20, "min_vol_ex": 50, "slippage_pct": 1.0,
-                "gold_value_ex_per10k": 0, "history_h": 24, "interval_min": 15, "take_pct": 10, "min_margin_pct": 1.0,
+                "gold_value_ex_per10k": 0, "history_h": 24, "take_pct": 10, "min_margin_pct": 1.0,
                 "fee_mult": 1.0, "fee_overrides": {}, "max_range_pct": 100,
                 "wick_pct": 6, "queue_ticks": 1, "max_drift_pct": 8, "leg_buffer_pct": 1.5}
 
 
 def _get(url, timeout=40):
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json",
+                                               "Accept-Encoding": "gzip"})     # 3.3 MB -> 0.2 MB per hour
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        body = r.read()
+        if r.headers.get("Content-Encoding") == "gzip":
+            body = gzip.decompress(body)
+        return json.loads(body.decode("utf-8"))
 
 
 def _slug(s):
@@ -57,6 +65,7 @@ class Flipper:
         self.lock = threading.RLock()
         self.busy = False
         self.last_try = 0
+        self.snaps_league = None
         self.snaps = {}          # hour id -> {"id", "complete", "markets": {market_id: market}}
         self.names = {}
         self.result = {"updated": 0, "error": None}
@@ -132,8 +141,10 @@ class Flipper:
         return os.path.join(CX_DIR, "%s_%d.json" % (_slug(league), hid))
 
     def _load_hour(self, league, hid, now):
-        complete = hid + 3600 <= now - 300
+        complete = hid + 3600 <= now
         p = self._cache_path(league, hid)
+        if league == self.snaps_league and hid in self.snaps:
+            return self.snaps[hid]
         if complete and os.path.isfile(p):
             try:
                 with open(p, encoding="utf-8") as f:
@@ -158,41 +169,67 @@ class Flipper:
             os.replace(tmp, p)
         return snap
 
-    def refresh(self):
-        if self.busy:
+    def _prune_cache(self):
+        """Hour files are ~2.6 MB each: drop those older than the history in use (at least 72 h)."""
+        limit = time.time() - max(72, int(self.cfg()["history_h"]) + 1) * 3600
+        for n in os.listdir(CX_DIR):
+            p = os.path.join(CX_DIR, n)
+            try:
+                if os.path.getmtime(p) < limit:
+                    os.remove(p)
+            except OSError as e:
+                log.warning("Không xoá được cache %s: %s", n, e)
+
+    @staticmethod
+    def newest_hour(now):
+        """Id of the last closed hour that should be published by now."""
+        return int((now - PUBLISH_DELAY) // 3600) * 3600 - 3600
+
+    def due(self, now=None):
+        """True when a newer hour should be out (or the league changed). Retries every minute just after the hour, else every 5."""
+        now = now or time.time()
+        r = self.result
+        if not r.get("error") and r.get("hour", 0) >= self.newest_hour(now) and r.get("league") == self.league():
             return False
-        self.busy = True
+        return now - self.last_try >= (60 if now % 3600 < 600 else 300)
+
+    def refresh(self):
+        with self.lock:
+            if self.busy:
+                return False
+            self.busy = True
         t0 = self.last_try = time.time()
         try:
             c = self.cfg()
             league = self.league()
             now = time.time()
-            cur = int(now // 3600) * 3600
-            snaps, leagues = {}, set()
-            for k in range(int(c["history_h"]) + 1):
-                hid = cur - k * 3600
+            newest = self.newest_hour(now)
+
+            def load(hid):
                 try:
-                    s = self._load_hour(league, hid, now)
+                    return self._load_hour(league, hid, now)
                 except Exception as e:
                     log.warning("Currency Exchange giờ %d lỗi: %s", hid, e)
-                    s = None
-                if s:
-                    leagues.update(s.get("leagues", []))
-                    if s["markets"]:
-                        snaps[hid] = s
-                    elif k > 2:
-                        break  # before league start
+            snaps, leagues = {}, set()
+            hours = [newest - k * 3600 for k in range(int(c["history_h"]) + 1)]
+            with ThreadPoolExecutor(4) as ex:
+                for hid, s in zip(hours, ex.map(load, hours)):
+                    if s:
+                        leagues.update(s.get("leagues", []))
+                        if s["markets"]:
+                            snaps[hid] = s
             if not snaps:
                 raise RuntimeError("GGG Currency Exchange chưa có dữ liệu cho league '%s' (league có: %s)" % (league, ", ".join(sorted(leagues)) or "?"))
             ids = {i for s in snaps.values() for m in s["markets"].values() for i in m["market_pair"]}
             self.ensure_names(ids)
             with self.lock:
-                self.snaps = snaps
+                self.snaps, self.snaps_league = snaps, league
             res = self.analyze(league)
             res["fetch_s"] = round(time.time() - t0, 1)
             with self.lock:
                 self.result = res
             self.check_watchlist()
+            self._prune_cache()
             log.info("Currency & Flipping: %s, %d giờ dữ liệu, %d cặp, %d kèo spread, %d kèo vòng (%.1fs)", league, len(snaps),
                      res["n_markets"], len(res["spread"]), len(res["cycles"]), time.time() - t0)
             return True
@@ -378,17 +415,20 @@ class Flipper:
             if buy is None or sell <= buy:
                 continue
             max_buy = round(_floor_tick(sell / (1 + (float(c["min_margin_pct"]) + float(c["slippage_pct"])) / 100), _tick(sell)), 6)
-            # persistence over the previous 3 complete hours
-            pers = 0
-            for k in (1, 2, 3):
+            # hours before this one in which the market traded at both our buy and our sell price. In a 38-hour backtest,
+            # ranking by this made both prices trade again in the next 2 h for 99% of the top 12 (93% without it).
+            touch = seen = 0
+            for k in range(1, TOUCH_H + 1):
                 s2 = self.snaps.get(snap["id"] - k * 3600)
-                m2 = s2 and s2["markets"].get(mid)
-                if m2:
-                    v2, l2, h2, vx2, _, _ = self._px(m2, x)
-                    if l2 and h2 and h2 / l2 - 1 >= 0.02 and vx2 >= c["min_units"] / 2:
-                        pers += 1
-            if pers < 1:
-                continue  # v1.3.9: a spread seen in a single hour only is noise, not a repeatable edge
+                if not s2:
+                    continue
+                seen += 1
+                m2 = self._mk(s2, a, b)
+                _, l2, h2, _, _, _ = self._px(m2, x) if m2 else (None,) * 6
+                if l2 and l2 <= buy and h2 >= sell:
+                    touch += 1
+            if touch < 1 or touch * 2 < seen:
+                continue  # not a repeatable edge
             budget_ex = min(user_cap, vol_ex * float(c["take_pct"]) / 100)
             # v1.3.8: whole units only. Pay ceil(qty*buy) base, receive floor(qty*sell) base; both integers >= 1.
             budget_b = _fl(budget_ex / br[base])          # whole base-currency units we can spend
@@ -418,7 +458,7 @@ class Flipper:
                  "lo": lo, "hi": hi, "lo_c": lo_c, "hi_c": hi_c, "vwap": vwap, "buy": buy, "sell": sell, "max_buy": max_buy,
                  "drift_pct": round(drift * 100, 1) if drift is not None else None, "range_pct": round(rng, 1),
                  "margin_pct": round((sell / buy - 1) * 100, 2), "qty": qty, "vol_units": vx, "vol_ex": round(vol_ex, 1),
-                 "liq": self._liq(vol_ex), "persist": pers, "gross_ex": (got_base - pay_base) * br[base],
+                 "liq": self._liq(vol_ex), "touch": touch, "touch_of": seen, "gross_ex": (got_base - pay_base) * br[base],
                  "gold_buy": round(g1), "gold_sell": round(g2),
                  "stock_lo": (m.get("lowest_stock") or {}).get(x), "stock_hi": (m.get("highest_stock") or {}).get(x)}
             self._finish(s, c, br, cap_ex, g1 + g2)
@@ -431,8 +471,6 @@ class Flipper:
                 risk.append("Chưa đủ dữ liệu 3 giờ trước để kiểm tra xu hướng giá.")
             elif abs(drift) * 100 > float(c["max_drift_pct"]) / 2:
                 risk.append("Giá TB đang trôi %+.1f%% so với 3 giờ trước: sổ lệnh live có thể đã lệch so với dữ liệu giờ." % (drift * 100))
-            if pers == 0:
-                risk.append("Spread chỉ xuất hiện trong giờ này, chưa lặp lại ở 3 giờ trước.")
             if lo < 1 or hi < 3:
                 risk.append("Tỷ lệ là số nguyên nhỏ (vd 1:1 ↔ 1:3) → giá thật có thể nhảy bậc, cần lệnh số lượng lớn để đặt tỷ lệ lẻ.")
             if s["liq"] == "Thấp":
@@ -448,7 +486,7 @@ class Flipper:
                     bn, xn, qty, xn, got_base, bn, xn, _f(sell), bn, _f(hi_c), bn),
                 "Lặp lại khi giá còn nằm trong biên độ %s–%s %s/món; huỷ lệnh nếu giá TB đi ra ngoài." % (_f(lo_c), _f(hi_c), bn)]
             out.append(s)
-        out.sort(key=lambda s: (-(s["persist"] > 0), -(s["per10k"] or 0)))
+        out.sort(key=lambda s: -(s["touch"] / s["touch_of"]) * (s["per10k"] or 0))
         for i, s in enumerate(out):
             s["rank"] = i + 1
         return out[:25]
@@ -626,6 +664,7 @@ class Flipper:
             r = dict(self.result)
         r["busy"] = self.busy
         r["config"] = self.cfg()
+        r["next_at"] = self.newest_hour(time.time()) + 7200 + PUBLISH_DELAY     # when the next hour is expected
         r["watchlist"] = self.watchlist()
         return r
 

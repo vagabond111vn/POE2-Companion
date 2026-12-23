@@ -140,7 +140,7 @@ td img{width:22px;height:22px;vertical-align:middle;margin-right:6px}
   <div id="cOut" class="kv" style="grid-template-columns:230px 1fr"></div>
   <small id="cNote" class="mut"></small>
  </div>
- <div class="card" style="margin-top:16px"><h3>Gợi ý kèo Flip (xếp theo Ex lời / 10k Gold)</h3>
+ <div class="card" style="margin-top:16px"><h3>Gợi ý kèo Flip (xếp theo Ex lời / 10k Gold × số giờ trước đó có chạm giá)</h3>
   <div class="row">Vốn <input id="sCap" type="number" style="width:80px"><select id="sCapU"><option value="ex">Ex</option><option value="div">Div</option></select>
    · KL tối thiểu <input id="sVol" type="number" style="width:70px"> Ex/giờ · ≥ <input id="sUnits" type="number" style="width:60px"> món/giờ
    · Kẹp wick ±<input id="sWick" type="number" step="0.5" style="width:50px">% · Chen hàng +<input id="sQ" type="number" min="0" style="width:40px"> bậc · Lệch xu hướng tối đa <input id="sDrift" type="number" style="width:50px">% · Trượt giá <input id="sSlip" type="number" step="0.1" style="width:55px">%
@@ -278,7 +278,7 @@ async function loadFlip(){FL=await get('/api/flipping');const r=FL,c=r.config;
  $('flBusy').textContent=r.busy?'đang tải…':'';
  $('flSum').innerHTML=r.error&&!r.rates?`<div>Lỗi</div><div class=bad>${esc(r.error)}</div>`:`<div>League</div><div><b>${esc(r.league||'?')}</b></div>
  <div>Giờ dữ liệu</div><div>${hr(r.hour)} → ${hr(r.hour+3600)} <small>(${r.hours} giờ lịch sử từ ${hr(r.first_hour)} · tải ${ago(r.updated)})</small>
- <div class=warn><small>⏱ Snapshot GGG chốt lúc ${hr(r.hour+3600)} — đã cũ ~${Math.max(0,Math.round((Date.now()/1000-(r.hour+3600))/60))} phút. API công khai chỉ cập nhật theo giờ, KHÔNG có sổ lệnh live: giá mua/bán chỉ là ước tính — luôn đối chiếu giá thật trong game (Currency Exchange) trước khi đặt lệnh.</small></div></div>
+ <div class=warn><small>⏱ Snapshot GGG chốt lúc ${hr(r.hour+3600)} — đã cũ ~${Math.max(0,Math.round((Date.now()/1000-(r.hour+3600))/60))} phút, bản kế tiếp khoảng ${new Date(r.next_at*1000).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})} (trang tự làm mới). API công khai chỉ cập nhật theo giờ, KHÔNG có sổ lệnh live: giá mua/bán chỉ là ước tính — luôn đối chiếu giá thật trong game (Currency Exchange) trước khi đặt lệnh.</small></div></div>
  <div>1 Divine</div><div><b>${nf(r.div_ex)} Ex</b> <small>(Exchange VWAP)</small> · poe.ninja: ${nf(r.ninja_div_ex)} Ex</div>
  <div>1 Chaos</div><div>${nf(r.chaos_ex)} Ex</div><div>Số cặp</div><div>${r.n_markets} cặp giao dịch trong giờ</div>
  <div>Nguồn</div><div><small>${esc((r.sources||[]).join(' · '))}</small></div>
@@ -313,7 +313,7 @@ document.addEventListener('click',async e=>{const el=e.target.closest&&e.target.
  toast('Đã copy: '+name)},true);
 function suggRow(s,i,kind){const names=suggNames(s,kind);const head=kind==='A'?`${cpName(s.item)} ⇄ ${cpBase(s.base)}`:cpRoute(s.route,names);
  const meta=kind==='A'?`Mua ~${nf(s.buy)} → bán ~${nf(s.sell)} ${s.base}/món (giờ: ${nf(s.lo)}–${nf(s.hi)}, đã kẹp wick ${nf(s.lo_c)}–${nf(s.hi_c)}, TB ${nf(s.vwap)}${s.drift_pct!=null?`, xu hướng ${s.drift_pct>0?'+':''}${s.drift_pct}%`:''}) · ${s.qty} món · giá mua tối đa còn lời ${nf(s.max_buy)} ${s.base}`:`Lệch giá ${s.margin_pct}% theo VWAP · nếu khớp giá xấu nhất trong giờ: ${s.worst_pct??'?'}%`;
- return `<details class="card" style="padding:10px;margin:6px 0"><summary style="cursor:pointer"><b>#${s.rank} ${head}</b> — lời <b class=ok>${nf(s.net_ex)} Ex</b> (${nf(s.net_div,3)} Div · ${s.net_pct}%) · vốn ${nf(s.capital_ex)} Ex · Gold <b>${Math.round(s.gold).toLocaleString('vi-VN')}</b> · <b class=warn>${s.per10k??'—'} Ex/10k Gold</b> · ${liqB(s.liq)} <small>KL ${nf(s.vol_ex)} Ex/giờ · lặp lại ${s.persist}/3 giờ trước</small></summary>
+ return `<details class="card" style="padding:10px;margin:6px 0"><summary style="cursor:pointer"><b>#${s.rank} ${head}</b> — lời <b class=ok>${nf(s.net_ex)} Ex</b> (${nf(s.net_div,3)} Div · ${s.net_pct}%) · vốn ${nf(s.capital_ex)} Ex · Gold <b>${Math.round(s.gold).toLocaleString('vi-VN')}</b> · <b class=warn>${s.per10k??'—'} Ex/10k Gold</b> · ${liqB(s.liq)} <small>KL ${nf(s.vol_ex)} Ex/giờ · ${kind==='A'?`chạm cả giá mua lẫn bán ${s.touch}/${s.touch_of} giờ trước`:`lặp lại ${s.persist}/3 giờ trước`}</small></summary>
  <div style="margin-top:8px"><small>${meta}</small><ol>${s.steps.map(x=>`<li>${linkNames(x,names)}</li>`).join('')}</ol>${(s.risk||[]).map(x=>`<div class=warn>⚠ ${esc(x)}</div>`).join('')}
  ${kind==='A'?`<button class=b onclick='toCalc(${JSON.stringify({item:s.item,base:s.base,buy:s.buy,sell:s.sell,cap:s.capital_ex}).replace(/'/g,"&#39;")})'>Mở trong máy tính</button>`:''}</div></details>`}
 function renderSugg(){const r=FL;if(!r.spread){$('flA').innerHTML=$('flB').innerHTML='<span class=mut>Chưa có dữ liệu.</span>';return}
@@ -356,6 +356,8 @@ async function loadSettings(){const c=(await get('/api/config')).config;$('sLeag
 async function saveSettings(){await post('/api/config',{league:$('sLeague').value||'auto',client_txt:$('sClient').value,filter_dir:$('sFdir').value,runeshape_rpc:$('sExp').checked,runeshape_league:$('sRpcLeague').value.trim(),
  hotkeys:{hideout:($('hkH').value||'F5'),guide:$('hkG').value,equip:$('hkQ').value,refresh:$('hkR').value},waystone_avoid:$('sAvoid').value.split('\n').map(x=>x.trim()).filter(Boolean)});toast('Đã lưu')}
 load();setInterval(()=>{if($('home').classList.contains('on'))load()},4000);
+// new exchange hour analysed -> show it, unless the user is typing in the tab
+setInterval(async()=>{if(!FL||!$('flip').classList.contains('on')||$('flip').contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName))return;const f=(await get('/api/state')).flip;if(f.updated!==FL.updated){await loadFlip();toast('Đã có dữ liệu giờ mới')}},5000);
 </script>
 </body>
 </html>

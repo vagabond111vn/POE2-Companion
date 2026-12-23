@@ -5,17 +5,12 @@ from winutil import make_overlay_window
 
 BG = "#0e1117"; BG2 = "#161b22"; BG3 = "#1c222d"; FG = "#e6edf3"; MUTED = "#8b949e"; BORDER = "#2b3342"
 GOLD = "#f2c14e"; CYAN = "#56d4dd"; GREEN = "#3fb950"; BLUE = "#58a6ff"; AMBER = "#e3b341"; RED = "#f85149"
-KIND_COLOR = {"wear": "#3fb950", "sell": "#e3b341", "craft": "#a371f7", "trash": "#8b949e", "danger": "#f85149",
-              "info": "#58a6ff"}
-RARITY_COLOR = {"Unique": "#af6025", "Rare": "#e5c07b", "Magic": "#8888ff", "Normal": "#c8c8c8", "Currency": "#d4b886",
-                "Gem": "#1ba29b"}
 FONT = "Segoe UI"
 POPUP_W = 520
 
 
 class MessagePopup:
     """Small non-activating notice popup (e.g. 'saved as equipped'). v1.4.0: replaces the removed Ctrl+D price-check popup."""
-    POLL_MS = 120
 
     def __init__(self, root):
         self.root = root

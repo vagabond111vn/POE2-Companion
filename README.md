@@ -19,7 +19,7 @@ Giá Runeshape Combinations (qua RuneshapePriceChecker) + loot filter giá độ
 Overlay giá Expedition tự viết đã được bỏ. Giá bảng **Runeshape Combinations** do **RuneshapePriceChecker** (<https://github.com/Barragek0/RuneshapePriceChecker>) hiển thị, nhưng nó chạy ẩn như một phần của Companion, không phải app riêng.
 * Bản sao nằm trong `tools\rpc` của Companion (không đưa lên Git). `Setup.bat` chép từ bản cài riêng nếu có, nếu không thì tải file zip của bản release chính thức mới nhất.
 * Companion mở nó ở chế độ ẩn khi khởi động, ẩn cửa sổ dashboard của nó, và đóng nó khi Companion thoát.
-* Bản cài riêng, shortcut Start Menu/Desktop và mục autostart của RuneshapePriceChecker được gỡ.
+* Nếu máy có bản cài riêng, Companion hỏi một lần có gỡ không và chỉ dùng trình gỡ cài đặt chính thức của app đó. Bản riêng không chạy song song được: Companion đóng nó khi overlay được mở.
 * Bật/tắt và đổi League: Dashboard → Cài đặt → "Runeshape price overlay (RuneshapePriceChecker)" (bật mặc định). Trạng thái: `GET /api/runeshape`.
 
 ## Tự cập nhật code (GitHub)
@@ -29,7 +29,8 @@ Overlay giá Expedition tự viết đã được bỏ. Giá bảng **Runeshape 
 * Repo **private**: tạo fine-grained token (quyền *Contents: Read-only*) rồi dán vào Dashboard → Cập nhật ứng dụng → Token (lưu ở `user/config.json`, không bao giờ lên GitHub).
 * Trước mỗi lần cập nhật: backup `app/ data/ launcher` vào `user/backups/update_<time>/` (giữ 5 bản). Chỉ ghi đè `app/`, `data/`, `assets/`, `version.json`, `requirements.txt`, launcher; **`user/` (config, state, cache, log) không bao giờ bị đụng**. File trong `data/` bạn đã tự sửa (vd `zones.json`) được giữ, bản mới lưu cạnh dạng `.upstream`.
 * `requirements.txt` đổi → tự `pip install -r`. Xong app tự khởi động lại qua `PoE2Companion.vbs`.
-* API: `GET /api/update/status`, `POST /api/update/check`, `POST /api/update/apply`, `POST /api/update/config`.
+* git mode có sửa đổi/commit riêng làm merge lỗi → app báo lỗi và dừng, không chép đè code.
+* API (POST cần `Content-Type: application/json`): `GET /api/update/status`, `POST /api/update/check`, `POST /api/update/apply`, `POST /api/update/config`.
 
 ## Tự cập nhật dữ liệu (nền)
 * **League**: dò league mới (GGG trade2 + poe.ninja) khi mở và mỗi 6 giờ; `league = "auto"` tự theo league mới, league cố định đã kết thúc sẽ tự chuyển về auto.

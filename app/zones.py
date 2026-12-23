@@ -1,5 +1,5 @@
 """Client.txt tailer + zone guide lookup."""
-import os, re, json, time, threading, glob
+import os, re, json, threading, glob
 from common import DATA_DIR, log
 
 ENTER_RE = re.compile(r"\] : You have entered (.+?)\.?\s*$")

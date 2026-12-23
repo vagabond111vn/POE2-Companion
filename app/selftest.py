@@ -1,5 +1,6 @@
-"""Self-test: python main.py --selftest  (prices, parser/scorer, filter, Client.txt watcher)."""
-import os, sys, time, tempfile, hashlib, json
+"""Self-test: python main.py --selftest  (offline logic tests, prices, parser/scorer, filter, Client.txt watcher).
+Runs on a temporary user/ folder (see main.py) and on a copy of the game's filter folder."""
+import glob, hashlib, json, logging, os, shutil, sys, tempfile, time, unittest
 
 SAMPLES = {
 "rare_wand": """Item Class: Wands
@@ -149,7 +150,10 @@ def run():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from main import App
     import filtergen
-    ok = True
+    import common
+    import test_logic
+    print("== 0. LOGIC (offline)")
+    ok = unittest.TextTestRunner(stream=sys.stdout).run(unittest.defaultTestLoader.loadTestsFromModule(test_logic)).wasSuccessful()
     app = App(headless=True)
     print("== 1. PRICE SYNC")
     t = time.time()
@@ -175,21 +179,23 @@ def run():
     app.store.config["active_profile"] = "lightning_cold_caster"
 
     print("\n== 3. LOOT FILTER")
-    fdir = filtergen.filter_dir(app.store.config)
+    real = common.default_filter_dir()
+    fdir = os.path.join(common.USER_DIR, "filters")
+    os.makedirs(fdir)
+    app.store.config["filter_dir"] = fdir
+    for p in glob.glob(os.path.join(real, "*.filter")) + glob.glob(os.path.join(real, "poe2_production_Config.ini")):
+        shutil.copy2(p, fdir)
+    if os.path.isdir(os.path.join(real, "OnlineFilters")):
+        shutil.copytree(os.path.join(real, "OnlineFilters"), os.path.join(fdir, "OnlineFilters"))
     before = {}
-    if os.path.isdir(fdir):
-        for n in os.listdir(fdir):
-            p = os.path.join(fdir, n)
-            if n.endswith(".filter") and n != filtergen.OUT_NAME:
-                before[n] = hashlib.md5(open(p, "rb").read()).hexdigest()
-        online = os.path.join(fdir, "OnlineFilters")
-        if os.path.isdir(online):
-            for n in os.listdir(online):
-                before["OnlineFilters/" + n] = hashlib.md5(open(os.path.join(online, n), "rb").read()).hexdigest()
-    else:
-        tmp = tempfile.mkdtemp()
-        app.store.config["filter_dir"] = tmp
-        print("  (no PoE2 docs dir here; using temp %s)" % tmp)
+    for n in os.listdir(fdir):
+        p = os.path.join(fdir, n)
+        if n.endswith(".filter") and n != filtergen.OUT_NAME:
+            before[n] = hashlib.md5(open(p, "rb").read()).hexdigest()
+    online = os.path.join(fdir, "OnlineFilters")
+    if os.path.isdir(online):
+        for n in os.listdir(online):
+            before["OnlineFilters/" + n] = hashlib.md5(open(os.path.join(online, n), "rb").read()).hexdigest()
     st = app.generate_filter()
     print(json.dumps({k: v for k, v in st.items()}, ensure_ascii=False, default=str, indent=1))
     if not st.get("ok"):
@@ -205,7 +211,7 @@ def run():
 
     print("\n== 4. CLIENT.TXT WATCHER")
     from zones import ClientWatcher
-    tmpd = tempfile.mkdtemp()
+    tmpd = tempfile.mkdtemp(dir=common.USER_DIR)
     log_path = os.path.join(tmpd, "Client.txt")
     open(log_path, "w", encoding="utf-8").write("2026/12/12 00:00:00 1 a [INFO Client 1] boot\n")
     events = []
@@ -237,5 +243,7 @@ def run():
         print("FAIL: watcher events", events); ok = False
     from zones import detect_client_txt
     print("  auto-detected Client.txt:", detect_client_txt())
+    logging.shutdown()
+    shutil.rmtree(common.USER_DIR, ignore_errors=True)
     print("\nRESULT:", "ALL OK" if ok else "SOME FAILURES")
     return 0 if ok else 1

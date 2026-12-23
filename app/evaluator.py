@@ -21,7 +21,6 @@ WEAPON_CLASSES = {"Bows", "Crossbows", "Wands", "Staves", "Sceptres", "Quarterst
 TWO_HAND_CLASSES = {"Two Hand Maces", "Two Hand Swords", "Two Hand Axes", "Quarterstaves", "Staves", "Spears",
                     "Talismans", "Bows", "Crossbows"}
 ONE_HAND_MELEE = {"One Hand Maces", "One Hand Swords", "One Hand Axes", "Flails", "Daggers", "Claws", "Sceptres"}
-CASTER_WEAPONS = {"Wands", "Staves", "Sceptres"}
 OFFHAND = {"Shields", "Bucklers", "Foci", "Quivers"}
 
 # stats that can never help an attack build when they are the *only* damage mods (used for "off-build" hint)

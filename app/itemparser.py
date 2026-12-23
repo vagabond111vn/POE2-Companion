@@ -337,7 +337,6 @@ def _(m, st): _add(st, "charm_slots", int(m.group(1)))
 
 
 LOCAL_WEAPON_KEYS = {"phys_pct", "flat_phys", "flat_ele", "attack_speed", "crit_chance", "accuracy"}
-LOCAL_ARMOUR_CLASSES = {"Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers", "Foci"}
 
 
 def extract_stats(item):

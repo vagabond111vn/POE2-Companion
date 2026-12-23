@@ -78,13 +78,6 @@ class HotkeyThread(threading.Thread):
                         self.callback(name)
                     except Exception as e:
                         log.exception("hotkey cb: %s", e)
-            elif msg.message == WM_APP + 1:  # toggle temporary Esc hotkey
-                if msg.wParam:
-                    if user32.RegisterHotKey(None, 99, MOD_NOREPEAT, 0x1B):
-                        self.ids[99] = "esc"
-                else:
-                    user32.UnregisterHotKey(None, 99)
-                    self.ids.pop(99, None)
             elif msg.message == WM_APP + 3:  # register / unregister the game-only hotkeys (F5)
                 for name, g in self.game_only.items():
                     if msg.wParam and not g["registered"]:
@@ -105,13 +98,9 @@ class HotkeyThread(threading.Thread):
         for i in list(self.ids):
             user32.UnregisterHotKey(None, i)
 
-    def set_esc(self, on):
-        if IS_WIN and self.tid:
-            user32.PostThreadMessageW(self.tid, WM_APP + 1, 1 if on else 0, 0)
-
     def registered(self):
         """Names of the hotkeys currently registered with Windows (dashboard / diagnostics)."""
-        return sorted(set(self.ids.values()) - {"esc"})
+        return sorted(set(self.ids.values()))
 
     def set_game_hotkeys(self, on):
         """Register (on=True) or release the game-only hotkeys (F5 hideout). Called by the focus poll."""
@@ -123,10 +112,6 @@ class HotkeyThread(threading.Thread):
     def stop(self):
         if IS_WIN and self.tid:
             user32.PostThreadMessageW(self.tid, WM_APP + 2, 0, 0)
-
-
-def clipboard_seq():
-    return user32.GetClipboardSequenceNumber() if IS_WIN else 0
 
 
 def foreground_title():

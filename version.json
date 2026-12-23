@@ -1,6 +1,6 @@
 {
-  "version": "1.4.4",
-  "released_at": "2026-12-17",
+  "version": "1.4.5",
+  "released_at": "2026-12-23",
   "min_python": "3.10",
-  "notes": "Sửa lỗi overlay Runeshape hiện N/A đỏ cho mọi dòng tiền tệ (vd Greater Chaos/Exalted/Regal Orb) ở v1.4.3: lúc khởi động, poe2scout đôi khi quá 10 giây khi tải nhóm currency, RPC bỏ qua nhóm đó và giữ bảng giá không có tiền tệ tới lần làm mới 15 phút sau. Không phải do chuyển RPC vào tools\\rpc: cài đặt, league và nguồn giá không đổi, poe2scout vẫn có đủ Greater orb. Nay Companion đọc log mới nhất của RPC; nếu lần làm mới giá gần nhất bị thiếu nhóm currency thì khởi động lại RPC (ẩn) để tải lại, tối đa 6 lần, cách nhau ít nhất 90 giây."
+  "notes": "Flip: lấy dữ liệu giờ mới của GGG ngay sau khi giờ đóng (trước đây chậm tới 15 phút), trang Flip tự làm mới, tải nhẹ hơn nhờ gzip, ưu tiên kèo mà các giờ trước đã chạm cả giá mua lẫn giá bán. Bảo mật: chặn trang web khác gửi lệnh vào dashboard. Tự cập nhật: git merge lỗi thì báo và dừng, không ghi đè code. Không còn tự xoá bản RuneshapePriceChecker cài riêng (hỏi trước). config.json hỏng được giữ lại thành config.json.bad. Tự xoá cache cũ, giảm CPU khi chơi, bỏ mã thừa, thêm test."
 }

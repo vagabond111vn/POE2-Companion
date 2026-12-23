@@ -36,19 +36,60 @@ def _standalone_dirs():
     return out
 
 
-def _procs():
+def _uninstaller():
+    """Uninstall command the standalone app registered for itself, or None."""
     try:
-        out = subprocess.run(["powershell", "-NoProfile", "-Command",
-                              "Get-CimInstance Win32_Process -Filter \"Name='%s'\" | ForEach-Object { \"$($_.ProcessId)|$($_.ExecutablePath)\" }" % EXE],
-                             capture_output=True, text=True, creationflags=NOWIN, timeout=20).stdout
-    except Exception:
+        import winreg
+    except ImportError:
+        return None
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + APPID) as k:
+                return winreg.QueryValueEx(k, "UninstallString")[0].strip('"') or None
+        except OSError:
+            pass
+    return None
+
+
+def offer_uninstall():
+    """Ask before removing the user's own copy; only its registered uninstaller deletes files."""
+    un = _uninstaller()
+    if not un or not os.path.isfile(un):
+        return
+    import ctypes
+    # MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST ; 6 = IDYES
+    if ctypes.windll.user32.MessageBoxW(None, "Companion đã có bản RuneshapePriceChecker riêng trong tools\\rpc.\n\n"
+                                        "Gỡ bản cài riêng trên máy?\n" + un, "PoE2 Companion", 0x4 | 0x20 | 0x100 | 0x40000) != 6:
+        return
+    try:
+        subprocess.run([un, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], timeout=300, creationflags=NOWIN)
+        log.info("Da go ban cai rieng RuneshapePriceChecker: %s", un)
+    except Exception as e:
+        log.warning("Go ban cai rieng RuneshapePriceChecker loi: %s", e)
+
+
+def _procs():
+    """[(pid, exe path)] of every running EXE. Win32 calls, not PowerShell: this runs every 2 s while the game is on."""
+    if sys.platform != "win32":
+        return []
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    pids, used = (wintypes.DWORD * 8192)(), wintypes.DWORD()
+    if not k.K32EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(used)):
         return []
     res = []
-    for line in out.splitlines():
-        if "|" in line:
-            pid, path = line.strip().split("|", 1)
-            if pid.isdigit():
-                res.append((int(pid), path.strip()))
+    for pid in pids[:used.value // ctypes.sizeof(wintypes.DWORD)]:
+        h = k.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            continue
+        buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) and os.path.basename(buf.value).lower() == EXE.lower():
+            res.append((pid, buf.value))
+        k.CloseHandle(h)
     return res
 
 
@@ -180,6 +221,7 @@ class RuneshapeManager:
         self._cur_retry_at = 0
         self._cur_retries = 0
         self._lock = threading.Lock()
+        self._asked = False
 
     def enabled(self):
         return bool(self.app.store.config.get("runeshape_rpc", True))
@@ -251,7 +293,10 @@ class RuneshapeManager:
                 self._fail_at = time.time()
                 self.state = "not_installed"
                 return
-        self._remove_standalone()
+        if not self._asked:      # once per run, outside this thread so the overlay does not wait for the answer
+            self._asked = True
+            if not self.app.store.config.get("rpc_keep_standalone"):
+                threading.Thread(target=self._ask_uninstall, daemon=True, name="RpcUninstallAsk").start()
         if any(_ours(path) for _, path in _procs()):
             self.state, self.error = "running", None
             self._check_currency()
@@ -314,7 +359,8 @@ class RuneshapeManager:
         try:
             os.makedirs(RPC_DIR, exist_ok=True)
             for d in _standalone_dirs():
-                if os.path.isfile(os.path.join(d, EXE)):
+                # only a folder of its own: a copy installed straight into D:\Games would drag everything along
+                if os.path.basename(d).lower() == EXE[:-4].lower() and os.path.isfile(os.path.join(d, EXE)):
                     for name in os.listdir(d):
                         if name.lower().startswith("unins"):
                             continue
@@ -354,34 +400,10 @@ class RuneshapeManager:
             log.warning("Chuan bi Runeshape overlay loi: %s", e)
             return False
 
-    def _remove_standalone(self):
-        for d in _standalone_dirs():
-            try:
-                un = os.path.join(d, "unins000.exe")
-                if os.path.isfile(un):
-                    subprocess.run([un, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], timeout=300, creationflags=NOWIN)
-                    time.sleep(3)
-                if os.path.isdir(d):
-                    shutil.rmtree(d, ignore_errors=True)
-                log.info("Da go ban cai rieng RuneshapePriceChecker: %s", d)
-            except Exception as e:
-                log.warning("Go ban cai rieng RuneshapePriceChecker loi: %s", e)
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, winreg.KEY_SET_VALUE) as k:
-                try:
-                    winreg.DeleteValue(k, "RuneshapePriceChecker")
-                except OSError:
-                    pass
-        except Exception:
-            pass
-        for p in (os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs", "RuneshapePriceChecker"),
-                  os.path.join(os.environ.get("USERPROFILE", ""), "Desktop", "RuneshapePriceChecker.lnk"),
-                  os.path.join(os.environ.get("PUBLIC", ""), "Desktop", "RuneshapePriceChecker.lnk")):
-            if os.path.isdir(p):
-                shutil.rmtree(p, ignore_errors=True)
-            elif os.path.isfile(p):
-                os.remove(p)
+    def _ask_uninstall(self):
+        offer_uninstall()
+        if _uninstaller():       # declined (or failed): do not ask again at every start
+            self.app.store.update_config({"rpc_keep_standalone": True})
 
     def set_league(self, league):
         with self._lock:
@@ -406,7 +428,7 @@ def ensure_installed():
         m._setup()
     if os.path.isfile(RPC_EXE):
         tune_cfg()
-        m._remove_standalone()
+        offer_uninstall()
     print("Runeshape overlay:", RPC_EXE if os.path.isfile(RPC_EXE) else "chua co")
 
 

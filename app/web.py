@@ -95,6 +95,12 @@ def start_server(app, port):
         def do_POST(self):
             if not self._local_only():
                 return self._send(403, {"error": "forbidden"})
+            # another web page must not drive the app (it could repoint the updater): same origin + JSON only
+            origin = self.headers.get("Origin")
+            if origin and origin != "http://" + self.headers["Host"]:
+                return self._send(403, {"error": "forbidden"})
+            if self.headers.get_content_type() != "application/json":
+                return self._send(415, {"error": "Content-Type must be application/json"})
             u = urlparse(self.path)
             try:
                 b = self._body()

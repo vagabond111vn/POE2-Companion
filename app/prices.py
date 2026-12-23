@@ -77,7 +77,6 @@ class PriceBook:
         self.trade2_types = set()
         self.repoe_fresh = False  # True once RePoE base names were (re)downloaded successfully this run / cache is recent
         self.busy = False
-        self.cx = None            # v1.3.5: cxindex.CurrencyExchangeIndex (GGG Currency Exchange), attached by main
         self.detected_league = None   # newest temp league seen on GGG trade2 (set by datasync.check_league)
         try:
             with open(CACHE_PATH, encoding="utf-8") as f:
@@ -479,9 +478,6 @@ class PriceBook:
     def live_blocked_for(self):
         return max(0.0, self._trade_block - time.time())
 
-    def _trade_league(self):
-        return self.data.get("wanted_league") or self.data.get("league")
-
     @staticmethod
     def _rl_policy(path):
         p = path.split("?", 1)[0].lstrip("/")
@@ -568,12 +564,6 @@ class PriceBook:
             self._trade_next = time.time() + 1.0
             return out
 
-    # ------------------------------------------------------------ trade2 helpers (v1.3: listings, stats, exchange)
-    # ---- unique roll ranges: a normal Ctrl+C has no "(min-max)" text, but every trade2 listing of a unique carries the
-    # (min,max) magnitudes of each mod, so we harvest them from the listings we fetch anyway and cache them on disk.
-    ROLLS_TTL_S = 14 * 86400
-
-    # ------------------------------------------------------------ generic live search with cache (price-check popup)
     def ensure_trade2_types(self, max_age_days=7):
         """v1.3.3: official live PoE 2 base types from GGG trade2 (cached trade2_items.json, refresh every 7 days).
         Returns the set of valid 'type' names, or an empty set if neither download nor cache is available."""
@@ -678,22 +668,6 @@ class PriceBook:
         with self.lock:
             return self.data["items"].get(name)
 
-    def cx_lookup(self, *names):
-        """v1.3.5: Currency Exchange record for an item name (GGG CX index, poe.ninja/poe2scout fallback), or None."""
-        if self.cx is not None:
-            try:
-                return self.cx.lookup(*names)
-            except Exception as e:
-                log.warning("cx lookup: %s", e)
-        for n in names:
-            p = self.lookup_item(n) if n else None
-            if p and p.get("ex"):
-                return {"name": n, "listed": True, "ex": float(p["ex"]), "src": p.get("src") or "poe.ninja", "hour": None,
-                        "index_updated": self.data.get("updated"), "vol": p.get("units", 0) or 0, "conf": "ok",
-                        "stale": False, "fallback": True, "divine_ex": self.data.get("divine_ex"),
-                        "chaos_ex": self.data.get("chaos_ex"), "league": self.data.get("league")}
-        return None
-
     def summary(self):
         with self.lock:
             d = self.data
@@ -705,8 +679,7 @@ class PriceBook:
                                                 if (v.get("cur") or {}).get("qty", 0) >= MIN_QTY_OK),
                     "unique_ref_league": next((v["ref"]["league"] for r in (d.get("uniq2") or {}).values()
                                                for v in r["v"].values() if v.get("ref")), None),
-                    "trade_blocked_s": int(self.live_blocked_for()),
-                    "cx": self.cx.summary() if self.cx is not None else None}
+                    "trade_blocked_s": int(self.live_blocked_for())}
 
     def search(self, q="", group="", limit=300):
         q = (q or "").lower()

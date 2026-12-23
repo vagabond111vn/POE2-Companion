@@ -5,6 +5,9 @@ import os, sys, time, queue, threading, webbrowser, traceback
 GREEN_ACCENT = "#3fb950"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+if "--selftest" in sys.argv:      # before importing common: the self-test must not touch the real user/ folder
+    import tempfile
+    os.environ["POE2C_USER_DIR"] = tempfile.mkdtemp(prefix="poe2c_selftest_")
 from common import Store, log, VERSION, ROOT  # noqa: E402
 import winutil  # noqa: E402
 
@@ -21,9 +24,6 @@ class App:
         self.prices = PriceBook(self.store)
         from flipping import Flipper
         self.flipper = Flipper(self.store, self.prices, notify=self.notify)
-        from cxindex import CurrencyExchangeIndex
-        self.cx = CurrencyExchangeIndex(self.prices)
-        self.prices.cx = self.cx
         self.guide = Guide()
         from datasync import DataSync
         from updater import Updater
@@ -37,7 +37,6 @@ class App:
                             "current_start": None, "history": []}
         self.session_checks = set()
         self.last_eval = None
-        self.last_eval_text = None
         self.filter_status = self.store.state.get("filter_status") or {}
         self.zone_history = []
         self.root = None
@@ -158,7 +157,7 @@ class App:
         if res is None:
             return None
         res["time"] = time.time()
-        self.last_eval, self.last_eval_text = res, text
+        self.last_eval = res
         return res
 
     def set_equipped_from_last(self):
@@ -178,7 +177,6 @@ class App:
     # ------------------------------------------------------------------ prices / filter
     def refresh_prices(self, then_filter=True):
         def work():
-            threading.Thread(target=self.cx.refresh, daemon=True, name="CxRefresh").start()
             ok = self.prices.refresh()
             if ok and then_filter:
                 self.generate_filter()
@@ -230,10 +228,6 @@ class App:
 
     def scheduler(self):
         self.prices.ensure_base_names()
-        try:
-            self.cx.refresh()      # v1.3.5: Currency Exchange index on startup
-        except Exception as e:
-            log.warning("cx startup: %s", e)
         while not self._stop.is_set():
             try:
                 cfg = self.store.config
@@ -255,15 +249,18 @@ class App:
                     self.filter_reason = "định kỳ"
                     self.generate_filter()
                 self.datasync.tick()
-                if self.cx.due():  # v1.3.5: GGG Currency Exchange publishes hourly; re-check every 10 min
-                    self.cx.refresh()
-                fl_age = (time.time() - (self.flipper.result.get("updated") or 0)) / 60
-                fl_try = (time.time() - self.flipper.last_try) / 60
-                if fl_age >= float(self.flipper.cfg().get("interval_min", 15)) and fl_try >= 5 and not self.flipper.busy and self.prices.data.get("league"):
-                    self.flipper.refresh()
             except Exception as e:
                 log.exception("scheduler: %s", e)
             self._stop.wait(60)
+
+    def flip_loop(self):
+        """Own thread: the scheduler can be busy for a minute with prices while a new exchange hour is already out."""
+        while not self._stop.wait(5):
+            try:
+                if self.prices.data.get("league") and self.flipper.due():
+                    self.flipper.refresh()
+            except Exception as e:
+                log.exception("flip_loop: %s", e)
 
     # ------------------------------------------------------------------ hotkeys / clipboard
     def on_hotkey(self, name):  # hotkey thread
@@ -389,6 +386,7 @@ class App:
         winutil.set_dpi_aware()
         self.server = web.start_server(self, PORT)
         threading.Thread(target=self.scheduler, daemon=True, name="Scheduler").start()
+        threading.Thread(target=self.flip_loop, daemon=True, name="FlipLoop").start()
         self.updater.start(first_delay=15)
         self.root = tk.Tk()
         self.root.withdraw()
