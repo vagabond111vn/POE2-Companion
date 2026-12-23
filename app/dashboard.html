@@ -56,7 +56,7 @@ td img{width:22px;height:22px;vertical-align:middle;margin-right:6px}
   <div class="row"><button class="b" id="updCheckBtn" onclick="updCheck()">Kiểm tra bản mới</button>
    <button class="b p" id="updApplyBtn" onclick="updApply()" style="display:none">Cập nhật &amp; Khởi động lại</button>
    <label><input type="checkbox" id="uChk" onchange="updCfg()"> Tự kiểm tra (15s sau khi mở + mỗi 6 giờ)</label>
-   <label><input type="checkbox" id="uApp" onchange="updCfg()"> Tự cập nhật + khởi động lại (không làm khi đang trong game)</label></div>
+   <label><input type="checkbox" id="uApp" onchange="updCfg()"> Tự cập nhật + khởi động lại (không làm khi game đang mở)</label></div>
   <details><summary class="mut" style="cursor:pointer">Repo / GitHub token (cần cho repo private)</summary>
    <div class="row">Repo <input id="uRepo" size="30"> Nhánh <input id="uBr" size="8"> Token <input id="uTok" type="password" size="36" placeholder="github_pat_… (quyền Contents: read)" autocomplete="off"> <button class="b" onclick="updCfg(true)">Lưu</button></div>
    <small>Token chỉ lưu trong <code>user\config.json</code> (không bao giờ lên GitHub). <code>user\</code> luôn được giữ nguyên khi cập nhật; trước mỗi lần cập nhật app tự backup vào <code>user\backups\</code>.</small></details></div>

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "released_at": "2026-12-23",
   "min_python": "3.10",
-  "notes": "Flip: lấy dữ liệu giờ mới của GGG ngay sau khi giờ đóng (trước đây chậm tới 15 phút), trang Flip tự làm mới, tải nhẹ hơn nhờ gzip, ưu tiên kèo mà các giờ trước đã chạm cả giá mua lẫn giá bán. Bảo mật: chặn trang web khác gửi lệnh vào dashboard. Tự cập nhật: git merge lỗi thì báo và dừng, không ghi đè code. Không còn tự xoá bản RuneshapePriceChecker cài riêng (hỏi trước). config.json hỏng được giữ lại thành config.json.bad. Tự xoá cache cũ, giảm CPU khi chơi, bỏ mã thừa, thêm test."
+  "notes": "App tự cập nhật trên mọi máy (mặc định bật): tải bản mới, chạy test trong thư mục tạm, backup, cài rồi tự mở lại. Game đang mở thì hoãn; bản mới lỗi thì giữ bản cũ. Tắt được trong Dashboard → Cập nhật ứng dụng."
 }

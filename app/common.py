@@ -12,7 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.4.5"
+VERSION = "1.4.6"
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
 # ---------- logging (file + in-memory ring for the dashboard) ----------
@@ -69,7 +69,7 @@ DEFAULT_CONFIG = {
     "gold_fees_interval_h": 24,
     # ---- app auto-update (GitHub)
     "auto_check_update": True,        # check GitHub 15s after start and every update_check_interval_h
-    "auto_apply_update": False,       # False = only notify + banner; True = download, backup, install, restart (not while in game)
+    "auto_apply_update": True,        # True = download, test, backup, install, restart (not while the game runs); False = only notify + banner
     "update_check_interval_h": 6,
     "update_repo": "vagabond111vn/POE2-Companion",
     "update_branch": "main",
@@ -148,6 +148,10 @@ class Store:
         except Exception as e:
             log.warning("config.json lỗi, dùng mặc định: %s", e)
             _keep_bad(CONFIG_PATH)
+        # v1.4.6: auto-update is on by default. Older configs saved the old default (off), so switch them once;
+        # a user who turns it off later keeps it off.
+        if not self.config.get("auto_update_default"):
+            self.config["auto_apply_update"] = self.config["auto_update_default"] = True
         try:
             with open(STATE_PATH, encoding="utf-8-sig") as f:
                 self.state.update(json.load(f))

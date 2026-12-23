@@ -4,6 +4,7 @@ import http.client, os, pathlib, shutil, subprocess, sys, tempfile, time, types,
 if "POE2C_USER_DIR" not in os.environ:      # must be set before importing common: never touch the real user/ folder
     os.environ["POE2C_USER_DIR"] = tempfile.mkdtemp(prefix="poe2c_test_")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import datasync, filtergen, main, overlay, prices, zones  # noqa: E402,F401  (a module that cannot be imported must fail here)
 import common, evaluator, flipping, itemparser, runeshape, selftest, updater, web  # noqa: E402
 from flipping import CHAOS, DIV, EX  # noqa: E402
 
@@ -117,6 +118,17 @@ class Config(unittest.TestCase):
         with open(common.CONFIG_PATH + ".bad", encoding="utf-8") as f:
             self.assertEqual(f.read(), broken)
 
+    def test_auto_update_is_switched_on_once(self):
+        def load(text):
+            with open(common.CONFIG_PATH, "w", encoding="utf-8") as f:
+                f.write(text)
+            return common.Store()
+        s = load('{"auto_apply_update": false}')            # saved by an older version
+        self.assertTrue(s.config["auto_apply_update"])
+        s.update_config({"auto_apply_update": False})       # the user's own choice
+        self.assertFalse(common.Store().config["auto_apply_update"])
+        os.remove(common.CONFIG_PATH)
+
     def test_bom_is_accepted(self):
         with open(common.CONFIG_PATH, "w", encoding="utf-8-sig") as f:
             f.write('{"league": "Mine"}')
@@ -177,6 +189,23 @@ class Update(unittest.TestCase):
         self.u._apply_worker(True)
         self.assertEqual((self.u.last_apply["ok"], self.u.phase, self.restarts), (False, "idle", []))
 
+    def test_check_works_when_the_api_limit_is_used_up(self):
+        self.u._http = lambda url, *a, **k: (200, {}, b'{"version": "9.0.0"}') if "raw.githubusercontent" in url else (403, {}, b"{}")
+        self.assertEqual(self.u._check_api()["version"], "9.0.0")
+
+    def test_broken_release_is_not_installed(self):
+        for body, ok in (("import sys; sys.exit(1)", False), ("", True)):
+            installed = []
+
+            def fill(stage):
+                self.write(stage, "version.json", "{}")
+                self.write(stage, "app/test_logic.py", body)
+            try:
+                self.u._staged(fill, installed.append)
+            except updater.UpdateError:
+                pass
+            self.assertEqual(bool(installed), ok)
+
     def test_zip_install_keeps_edited_data(self):
         stage = tempfile.mkdtemp(dir=common.USER_DIR)
         edited, plain = self.write(self.root, "data/zones.json", "old"), self.write(self.root, "data/fees.json", "old")
@@ -193,6 +222,13 @@ class Update(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "win32", "Windows only")
 class Processes(unittest.TestCase):
+    def setUp(self):
+        self.saved = runeshape.EXE
+        runeshape.EXE = "poe2c_test_ping.exe"      # not the real name: a running Companion closes those
+
+    def tearDown(self):
+        runeshape.EXE = self.saved
+
     def test_finds_a_running_exe(self):
         exe = shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "ping.exe"), os.path.join(common.USER_DIR, runeshape.EXE))
         p = subprocess.Popen([exe, "-n", "30", "127.0.0.1"], stdout=subprocess.DEVNULL, creationflags=runeshape.NOWIN)

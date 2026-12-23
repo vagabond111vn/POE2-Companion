@@ -60,7 +60,7 @@ class Updater:
         self.store = store
         self.notify = notify or (lambda t, m: None)
         self.on_restart = on_restart          # called after a successful apply (must restart the process)
-        self.is_busy = is_busy or (lambda: False)   # e.g. game focused -> defer auto-apply
+        self.is_busy = is_busy or (lambda: False)   # game running -> defer auto-apply
         self._lock = threading.RLock()
         self.phase = "idle"                   # idle | checking | applying | restarting
         self.info = {"checked_at": 0, "error": None, "latest": None, "available": False, "notes": "", "released_at": "",
@@ -168,6 +168,10 @@ class Updater:
             raise UpdateError("update_repo không hợp lệ: '%s' (dạng owner/repo)" % repo)
         st, _, body = self._http("%s/repos/%s/contents/version.json?ref=%s" % (self.api(), repo, urllib.parse.quote(br)), tok,
                                  accept="application/vnd.github.raw+json")
+        if st in (403, 429) and not tok:      # 60 anonymous API calls/hour per IP, shared behind a VPN or NAT; raw is not counted
+            code, _, raw = self._http("https://raw.githubusercontent.com/%s/%s/version.json" % (repo, urllib.parse.quote(br)), accept="*/*")
+            if code == 200:
+                st, body = code, raw
         if st != 200:
             raise UpdateError(self._explain(st, body))
         try:
@@ -305,9 +309,18 @@ class Updater:
         rc, out, err = self._git(["fetch", "--quiet", "origin", self.branch()], timeout=120)
         if rc:
             raise UpdateError("git fetch: %s" % (err or out)[:300])
+        self._staged(lambda stage: self._extract(self._git_zip(stage), stage))
         rc, out, err = self._git(["merge", "--ff-only", "origin/" + self.branch()], timeout=120, auth=False)
         if rc:
             raise UpdateError("git merge --ff-only không được (repo có sửa đổi hoặc commit riêng? hãy commit/stash rồi thử lại): %s" % (err or out)[:300])
+
+    def _git_zip(self, stage):
+        p = os.path.join(stage, "src.zip")
+        rc, out, err = self._git(["archive", "--format=zip", "-o", p, "origin/" + self.branch()], auth=False)
+        if rc:
+            raise UpdateError("git archive: %s" % (err or out)[:300])
+        with open(p, "rb") as f:
+            return f.read()
 
     def _download_zip(self):
         repo, br, tok = self.repo(), self.branch(), self.token()
@@ -323,26 +336,34 @@ class Updater:
         return body
 
     def _apply_zip(self):
-        data = self._download_zip()
+        def fill(stage):
+            self._extract(self._download_zip(), stage, strip_top=True)
+        self._staged(fill, self._install_stage)
+
+    def _extract(self, data, stage, strip_top=False):
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names = [n for n in z.namelist() if not n.endswith("/")]
+            top = names[0].split("/", 1)[0] + "/" if names and strip_top else ""
+            for n in names:
+                rel = n[len(top):] if n.startswith(top) else n
+                parts = rel.split("/")
+                if not rel or rel.startswith("/") or ".." in parts or parts[0] not in CODE_ITEMS:
+                    continue
+                if "__pycache__" in parts or rel.endswith(".pyc"):
+                    continue
+                out = os.path.normpath(os.path.join(stage, rel))
+                if not out.startswith(os.path.normpath(stage) + os.sep):
+                    raise UpdateError("Zip có đường dẫn nguy hiểm: " + n)
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                with z.open(n) as src, open(out, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+
+    def _staged(self, fill, install=None):
+        """Put the new version in a temp folder, check it there, then install it: a broken release must not reach the app."""
         os.makedirs(STAGE_DIR, exist_ok=True)
         stage = tempfile.mkdtemp(prefix="stage_", dir=STAGE_DIR)
         try:
-            with zipfile.ZipFile(io.BytesIO(data)) as z:
-                names = [n for n in z.namelist() if not n.endswith("/")]
-                top = names[0].split("/", 1)[0] + "/" if names else ""
-                for n in names:
-                    rel = n[len(top):] if n.startswith(top) else n
-                    parts = rel.split("/")
-                    if not rel or rel.startswith("/") or ".." in parts or parts[0] not in CODE_ITEMS:
-                        continue
-                    if "__pycache__" in parts or rel.endswith(".pyc"):
-                        continue
-                    out = os.path.normpath(os.path.join(stage, rel))
-                    if not out.startswith(os.path.normpath(stage) + os.sep):
-                        raise UpdateError("Zip có đường dẫn nguy hiểm: " + n)
-                    os.makedirs(os.path.dirname(out), exist_ok=True)
-                    with z.open(n) as src, open(out, "wb") as dst:
-                        shutil.copyfileobj(src, dst)
+            fill(stage)
             if not os.path.isfile(os.path.join(stage, "version.json")) or not os.path.isdir(os.path.join(stage, "app")):
                 raise UpdateError("Gói tải về thiếu app/ hoặc version.json")
             for fn in os.listdir(os.path.join(stage, "app")):     # never install code that does not even compile
@@ -352,9 +373,22 @@ class Updater:
                             compile(f.read(), fn, "exec")
                     except SyntaxError as e:
                         raise UpdateError("Bản tải về lỗi cú pháp (%s dòng %s) — huỷ cập nhật" % (fn, e.lineno))
-            self._install_stage(stage)
+            self._run_tests(stage)
+            if install:
+                install(stage)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
+
+    @staticmethod
+    def _run_tests(stage):
+        """Run the new version's own offline tests (about a second) on a temporary user folder."""
+        t = os.path.join(stage, "app", "test_logic.py")
+        if not os.path.isfile(t):
+            return
+        p = subprocess.run([sys.executable, "-B", "-X", "utf8", t], capture_output=True, timeout=180, creationflags=NOFLAGS,
+                           env=dict(os.environ, POE2C_USER_DIR=os.path.join(stage, "user")))
+        if p.returncode:
+            raise UpdateError("Bản mới không qua được test — huỷ cập nhật: %s" % p.stderr.decode("utf-8", "replace")[-300:])
 
     def _copy_atomic(self, src, dst):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -423,7 +457,7 @@ class Updater:
 
     # ------------------------------------------------------------------ relaunch (called by the app)
     @staticmethod
-    def spawn_relauncher(delay_s=6):
+    def spawn_relauncher(delay_s=15):   # ping -n 15 = 14 s, longer than the 12 s forced exit in restart_for_update
         """Detached helper: waits for this process to exit (single-instance mutex), then starts PoE2Companion.vbs."""
         os.makedirs(STAGE_DIR, exist_ok=True)
         cmd = os.path.join(STAGE_DIR, "relaunch.cmd")
@@ -446,7 +480,7 @@ class Updater:
                 "released_at": i.get("released_at"), "latest_sha": i.get("latest_sha"), "behind": i.get("behind"),
                 "mode": self.mode(), "git": bool(shutil.which("git")), "repo": self.repo(), "branch": self.branch(),
                 "has_token": tok, "phase": self.phase, "last_apply": self.last_apply, "last_update": self.meta.get("last_update"),
-                "auto_check": bool(self.cfg("auto_check_update", True)), "auto_apply": bool(self.cfg("auto_apply_update", False)),
+                "auto_check": bool(self.cfg("auto_check_update", True)), "auto_apply": bool(self.cfg("auto_apply_update", True)),
                 "interval_h": interval / 3600, "next_check_at": (i.get("checked_at") or 0) + interval if i.get("checked_at") else None,
                 "local": read_local_version()}
 
@@ -464,9 +498,9 @@ class Updater:
             try:
                 if self.cfg("auto_check_update", True):
                     st = self.check()
-                    if st["available"] and self.cfg("auto_apply_update", False) and self.phase == "idle":
+                    if st["available"] and self.cfg("auto_apply_update", True) and self.phase == "idle":
                         if self.is_busy():
-                            log.info("Có bản mới %s nhưng đang chơi game → hoãn tự cập nhật (thử lại sau 10 phút)", st["latest"])
+                            log.info("Có bản mới %s nhưng game đang mở → hoãn tự cập nhật (thử lại sau 10 phút)", st["latest"])
                             if self._stop.wait(600):
                                 return
                             continue

@@ -29,7 +29,7 @@ class App:
         from updater import Updater
         self.datasync = DataSync(self)
         self.updater = Updater(self.store, notify=self.notify, on_restart=self.restart_for_update,
-                               is_busy=lambda: bool(winutil.game_focused()))
+                               is_busy=winutil.game_running)
         self.filter_reason = ""
         self.ui_q = queue.Queue()
         self.zone_state = {"zone": None, "area_id": None, "level": None, "kind": "unknown", "since": time.time()}

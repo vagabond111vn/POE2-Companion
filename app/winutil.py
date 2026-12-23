@@ -129,6 +129,11 @@ def game_focused():
     return t.startswith("Path of Exile 2") or t == "Path of Exile"
 
 
+def game_running():
+    """The game is open, focused or not (its window title is exactly this)."""
+    return IS_WIN and (game_focused() or bool(user32.FindWindowW(None, "Path of Exile 2")))
+
+
 def make_overlay_window(tk_window):
     """Tool window, no taskbar, never steals focus from the game."""
     if not IS_WIN:

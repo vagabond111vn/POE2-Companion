@@ -24,7 +24,7 @@ Overlay giá Expedition tự viết đã được bỏ. Giá bảng **Runeshape 
 
 ## Tự cập nhật code (GitHub)
 * 15 giây sau khi mở và mỗi 6 giờ app đọc `version.json` trên nhánh `main` của repo (`update_repo` trong `user/config.json`, mặc định `vagabond111vn/POE2-Companion`).
-* Có bản mới → banner trên Dashboard + thông báo tray (**Cập nhật & Khởi động lại**). Bật `auto_apply_update` để app tự cập nhật (không làm khi đang focus game).
+* Có bản mới → banner trên Dashboard + thông báo tray (**Cập nhật & Khởi động lại**). App **tự cập nhật** (mặc định bật từ v1.4.6): tải bản mới, chạy test của bản đó trong thư mục tạm, backup, cài rồi tự mở lại sau khoảng 15 giây. Game đang mở thì hoãn, thử lại mỗi 10 phút. Test lỗi thì giữ bản cũ. Tắt: Dashboard → bỏ tick "Tự cập nhật + khởi động lại".
 * **git mode** (nếu `.git` + `git` có sẵn): `git fetch` → `git merge --ff-only`. **zip mode** (cài thường): GitHub API + zipball.
 * Repo **private**: tạo fine-grained token (quyền *Contents: Read-only*) rồi dán vào Dashboard → Cập nhật ứng dụng → Token (lưu ở `user/config.json`, không bao giờ lên GitHub).
 * Trước mỗi lần cập nhật: backup `app/ data/ launcher` vào `user/backups/update_<time>/` (giữ 5 bản). Chỉ ghi đè `app/`, `data/`, `assets/`, `version.json`, `requirements.txt`, launcher; **`user/` (config, state, cache, log) không bao giờ bị đụng**. File trong `data/` bạn đã tự sửa (vd `zones.json`) được giữ, bản mới lưu cạnh dạng `.upstream`.
