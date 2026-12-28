@@ -1,11 +1,11 @@
 """Offline tests for the parts where a mistake costs money, data or safety. Run: python app/test_logic.py"""
-import http.client, os, pathlib, shutil, subprocess, sys, tempfile, time, types, unittest
+import gzip, http.client, json, os, pathlib, sys, tempfile, time, types, unittest, urllib.error
 
 if "POE2C_USER_DIR" not in os.environ:      # must be set before importing common: never touch the real user/ folder
     os.environ["POE2C_USER_DIR"] = tempfile.mkdtemp(prefix="poe2c_test_")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import datasync, filtergen, main, overlay, prices, zones  # noqa: E402,F401  (a module that cannot be imported must fail here)
-import common, evaluator, flipping, itemparser, runeshape, selftest, updater, web  # noqa: E402
+import datasync, main, overlay, prices, winutil, zones  # noqa: E402,F401  (a module that cannot be imported must fail here)
+import common, flipping, gemprice, runeshape, selftest, updater, web  # noqa: E402
 from flipping import CHAOS, DIV, EX  # noqa: E402
 
 ITEM = "Metadata/Items/Test/Item"
@@ -86,6 +86,17 @@ class Flip(unittest.TestCase):
         finally:
             flipping._get = real
 
+    def test_old_cache_format_is_converted(self):
+        p = self.f._cache_path("L", 3600)
+        with open(p[:-3], "w", encoding="utf-8") as f:
+            json.dump({"id": 3600, "markets": {}}, f)
+        for _ in range(2):      # first from .json, then from .json.gz
+            self.assertEqual(self.f._load_hour("L", 3600, time.time())["id"], 3600)
+            self.assertFalse(os.path.exists(p[:-3]))
+            with gzip.open(p, "rt", encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["id"], 3600)
+        os.remove(p)
+
     def test_old_cache_files_are_dropped(self):
         paths = [os.path.join(flipping.CX_DIR, n) for n in ("L_1.json", "L_2.json")]
         for p, age_h in zip(paths, (100, 10)):
@@ -95,18 +106,270 @@ class Flip(unittest.TestCase):
         self.assertEqual([os.path.exists(p) for p in paths], [False, True])
 
 
-class Items(unittest.TestCase):
-    def test_weapon_dps(self):
-        d = itemparser.parse_item(selftest.SAMPLES["rare_bow"])["dps"]
-        self.assertAlmostEqual(d["pdps"], (112 + 210) / 2 * 1.21, delta=0.1)
-        self.assertAlmostEqual(d["edps"], (8 + 142) / 2 * 1.21, delta=0.1)
+class Zones(unittest.TestCase):
+    def setUp(self):
+        self.guide = zones.Guide()
+        self.events = []
+        self.w = zones.ClientWatcher(lambda: None, lambda *a, **k: self.events.append(a))
 
-    def test_verdicts(self):
-        store = types.SimpleNamespace(config=common.DEFAULT_CONFIG, state={},
-                                      profile=lambda: common.DEFAULT_CONFIG["profiles"]["lightning_cold_caster"])
-        got = {k: evaluator.evaluate(selftest.SAMPLES[k], store, Prices())["verdict_kind"]
-               for k in ("rare_wand", "trash_ring", "waystone")}
-        self.assertEqual(got, {"rare_wand": "wear", "trash_ring": "trash", "waystone": "danger"})
+    def enter(self, zone, gen=None):
+        if gen:
+            self.w.process_line('x Generating level %d area "%s" with seed %d' % gen)
+        self.w.process_line("x [SCENE] Set Source [%s]" % zone)
+
+    def test_map_screens_are_not_zones(self):
+        self.enter("Canal Hideout", (65, "HideoutCanal", 1))
+        for z in ("Atlas", "Canal Hideout", "Act 5", "Canal Hideout"):
+            self.enter(z)
+        self.assertEqual([e[0] for e in self.events], ["Canal Hideout"])
+
+    def test_going_back_to_an_open_area_keeps_its_id(self):
+        self.enter("The Cisterns", (55, "G5_3_1", 7))
+        self.enter("The Hideaway", (60, "G5_town", 1))
+        self.enter("The Cisterns")
+        self.assertEqual(self.events[-1], ("The Cisterns", "G5_3_1", 55, "7"))
+
+    def test_classify(self):
+        got = [zones.classify(z, i, lv, self.guide) for z, i, lv in (
+            ("The Ardura Caravan", "G2_town", 32), ("The Hideaway", "G5_town", 60), ("The Ziggurat Refuge", "G_Endgame_Town", 65),
+            ("Brand New Zone", "G5_99", 58), ("Bandit Caravan", "Conquerors_Caravan", 20), ("The Trial of Chaos", "G3_10", 80),
+            ("Slash", "MapSlash", 72), ("Canal Hideout", "HideoutCanal", 65), ("Somewhere", None, None))]
+        self.assertEqual(got, ["town"] * 3 + ["campaign"] * 2 + ["map"] * 2 + ["hideout", "unknown"])
+        self.assertEqual((zones.act_of("G5_99"), zones.act_of("MapSlash")), ("Act 5", None))
+
+
+class MapSession(unittest.TestCase):
+    def test_clock_pauses_in_hideout_and_goes_on_in_the_same_map(self):
+        app = main.App(headless=True)
+        real, now = main.time, [1000.0]
+        main.time = types.SimpleNamespace(time=lambda: now[0])
+        try:
+            app.reset_session()
+            for wait, zone, area, seed in ((0, "Slash", "MapSlash", 1), (100, "Hideout", "HideoutCanal", 9), (500, "Slash", "MapSlash", 1),
+                                           (60, "Hideout", "HideoutCanal", 9), (10, "Oasis", "MapOasis", 2), (40, "Hideout", "HideoutCanal", 9)):
+                now[0] += wait
+                app.on_zone(zone, area, 72, seed)
+            s = app.session_info()
+        finally:
+            main.time = real
+        self.assertEqual([(r["name"], r["sec"]) for r in s["runs"]], [("Oasis", 40), ("Slash", 160)])
+        self.assertEqual((s["count"], s["count_done"], s["avg"]), (2, 2, 100))
+
+
+class Hotkeys(unittest.TestCase):
+    def test_bad_combos_are_refused(self):
+        winutil.check_hotkeys({"hideout": "F5", "refresh": "", "guide": "Ctrl+Alt+Z", "evaluate": "x"})
+        for bad in ({"guide": "Z"}, {"guide": "Shift+Z"}, {"guide": "Ctl+Z"}, {"guide": "F25"}, {"hideout": "F5", "refresh": "f5"}):
+            with self.assertRaises(ValueError):
+                winutil.check_hotkeys(bad)
+
+    def test_only_the_game_gets_the_chat_keys(self):
+        for title, exe, want in (("Path of Exile 2", "pathofexile.exe", True), ("Path of Exile 2", "pathofexilesteam.exe", True),
+                                 ("Path of Exile 2", "", True), ("Path of Exile 2", "renamed.exe", True), ("Path of Exile 2 on GeForce NOW", "geforcenow.exe", True),
+                                 ("Path of Exile 2 - Google Chrome", "chrome.exe", False), ("Path of Exile 2", "explorer.exe", False),
+                                 ("Path of Exile 2 Wiki", "", False), ("Notes", "pathofexile.exe", False)):
+            self.assertEqual(winutil.is_game_window(title, exe), want, (title, exe))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
+    def test_window_lookup(self):
+        self.assertIn(winutil.game_focused(), (True, False))
+        self.assertIn(winutil.game_running(), (True, False))
+
+
+class PriceData(unittest.TestCase):
+    def book(self, **data):
+        b = prices.PriceBook(common.Store())
+        b.data.update(data)
+        return b
+
+    def test_failed_category_keeps_recent_prices(self):
+        b = self.book()
+        b._failed = {("poe2scout", "ritual")}
+        old = {"updated": time.time() - 3600, "items": {n: {"name": n, "ex": 5, "src": "poe2scout", "cat": c, **x} for n, c, x in (
+            ("Omen", "ritual", {}), ("Ancient Omen", "ritual", {"kept": time.time() - 7 * 3600}), ("Rune", "runes", {}))}}
+        items = {}
+        self.assertEqual(b._keep_failed_items(items, old), 1)
+        self.assertEqual((list(items), items["Omen"]["kept"]), (["Omen"], old["updated"]))
+
+    def test_renamed_unique_bases(self):
+        b = self.book()
+        b.trade2_types = {"Irradiated Tablet"}
+        b.unique_types = {"The Grand Project": ["Irradiated Tablet"], "Thunderstep": ["Runemastered Studded Boots", "Studded Boots"]}
+        b.ensure_trade2_types = lambda: None
+        row = lambda n, base, pv: {"name": n, "base": base, "cat": "x", "pv": pv, "prim": "exalted", "rates": {}, "qty": 500, "corrupted": False}
+        b._ninja_unique_rows = lambda lg: [row("The Grand Project", "Irradiated Tablet", 3000)]
+        b._scout_unique_rows = lambda lg: [row("The Grand Project", "Precursor Tablet", 3400), row("Thunderstep", "Steeltoe Boots", 1)]
+        b._load_ref = lambda *a: None
+        uq, _, _ = b._collect_uniques("L", 300, ["L"])
+        self.assertEqual({k: r["v"]["0"]["cur"]["ex"] for k, r in uq.items()},
+                         {"The Grand Project|Irradiated Tablet": 3000, "Thunderstep|Studded Boots": 1})
+
+    def test_retry(self):
+        calls, answers = [], []
+
+        def urlopen(req, timeout=0):
+            calls.append(1)
+            a = answers.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return a
+        ok = lambda: __import__("contextlib").nullcontext(types.SimpleNamespace(read=lambda: b"[1]"))
+        err = lambda code: urllib.error.HTTPError("u", code, "", {}, None)
+        real, waits = prices.urllib.request.urlopen, prices.RETRY_WAIT
+        prices.urllib.request.urlopen, prices.RETRY_WAIT = urlopen, (0, 0)
+        prices._down.clear()
+        try:
+            answers[:] = [ConnectionResetError(), http.client.RemoteDisconnected(), ok()]
+            self.assertEqual((prices.http_json("http://h/x"), len(calls)), ([1], 3))
+            for code in (404, 429):         # asking again would not help / would make a rate limit worse
+                calls.clear()
+                answers[:] = [err(code)]
+                self.assertRaises(urllib.error.HTTPError, prices.http_json, "http://h/x")
+                self.assertEqual(len(calls), 1)
+            calls.clear()
+            answers[:] = [err(503)] * 7     # 3 + 3 tries, then the host counts as down: 1 try
+            for _ in range(3):
+                self.assertRaises(urllib.error.HTTPError, prices.http_json, "http://h/x")
+            self.assertEqual(len(calls), 7)
+        finally:
+            prices.urllib.request.urlopen, prices.RETRY_WAIT = real, waits
+            prices._down.clear()
+
+
+class Limits(unittest.TestCase):
+    def test_numbers(self):
+        common.check_limits({"price_interval_min": 30, "league": "x", "flip": {"capital": 1, "fee_overrides": {}}})
+        for bad in ({"price_interval_min": 0}, {"price_interval_min": None}, {"flip": {"slippage_pct": float("nan")}},
+                    {"flip": {"capital": "9"}}, {"flip": 3}):
+            with self.assertRaises(ValueError):
+                common.check_limits(bad)
+
+    def test_default_config_is_within_limits(self):
+        common.check_limits(common.DEFAULT_CONFIG)
+        common.check_limits({"flip": flipping.DEFAULT_FLIP})
+
+
+PANEL = [("1x Thaumaturgic Flux (Level 19)", 178), ("Skill Level 20: Bitter Dead", 238), ("ix Warding Rune 0f Equinox", 297),
+         ("3x Greater Chaos Orb", 357), ("Verisium Pile", 416), ("1x Rune Nobody Has Priced", 476)]
+
+
+class Runeshape(unittest.TestCase):
+    W, H = 3440, 1361
+    PRICES = {"Thaumaturgic Flux (Level 19)": 2, "Thaumaturgic Flux (Level 20)": 14, "Warding Rune of Equinox": 5, "Greater Chaos Orb": 20,
+              "Chaos Orb": 8}
+
+    def words(self, rows, right=762, dy=37):
+        out = []
+        for text, y in rows:
+            x = right
+            for w in reversed(text.split()):
+                out.append((w, x - 11 * len(w), y + dy - 10, x, y + dy + 10))
+                x -= 11 * len(w) + 8
+        return out
+
+    GEMS = ["Bitter Dead", "Grim Pillars", "Scouring Flame"]
+
+    def read(self, words):
+        return runeshape.read_rows(words, runeshape.Names(self.PRICES, self.GEMS), self.W, self.H)
+
+    def test_rows(self):
+        got = [(r["kind"], r["name"], r["qty"], r["level"]) for r in self.read(self.words(PANEL))]
+        self.assertEqual(got, [("item", "Thaumaturgic Flux (Level 19)", 1, None), ("gem", "Bitter Dead", 1, 20), ("item", "Warding Rune of Equinox", 1, None),
+                               ("item", "Greater Chaos Orb", 3, None), ("pile", "Verisium", 1, None), ("unknown", None, 1, None)])
+
+    def test_other_screens_are_ignored(self):
+        self.assertEqual(self.read(self.words([("1x Greater Chaos Orb", 178)], right=600)), [])      # not where the list is
+        self.assertEqual(self.read(self.words([("Life 2150/2150", 178), ("hello there", 300)])), [])
+
+    def test_a_near_miss_is_not_priced(self):
+        n = runeshape.Names(self.PRICES, self.GEMS)
+        find = lambda text: tuple(n.find(text)[k] for k in ("kind", "name", "level"))
+        for text in ("1x Thaumaturgic Flux (Level 18)", "1x Lesser Chaos Orb"):
+            self.assertEqual(find(text), ("unknown", None, None), text)
+        self.assertEqual(find("1x Grcater Chaos Orb"), ("item", "Greater Chaos Orb", None))      # and not the plain Chaos Orb
+        self.assertEqual(find("6 Kx Skill: Bitter Dcad"), ("gem", "Bitter Dead", None))          # rune pictures read as letters
+        self.assertEqual(find("Support: Scouring Flame"), ("gem", "Scouring Flame", None))
+        self.assertEqual(find("Skill Level 2O: Grim Pillars"), ("gem", "Grim Pillars", 20))
+
+    def test_labels(self):
+        p = types.SimpleNamespace(data={"divine_ex": 300}, lookup_item=lambda n: {"ex": {"Verisium": 0.022}.get(n) or self.PRICES[n]})
+        r = runeshape.Runeshape(types.SimpleNamespace(prices=p), None)
+        gem = {("Bitter Dead", 20): {"ex": 600, "n": 9, "url": "u"}, ("Grim Pillars", None): {"ex": 9000, "n": 1, "url": "u"},
+               ("Scouring Flame", None): {"ex": None, "n": 0, "url": "u"}, ("X", None): "wait"}
+        r.gems = types.SimpleNamespace(get=lambda n, lv: gem[n, lv])
+        row = lambda kind, name, qty=1, level=None: {"kind": kind, "name": name, "qty": qty, "level": level, "text": "", "y": 0}
+        got = r.priced([row("item", "Greater Chaos Orb", 3), row("gem", "Bitter Dead", 1, 20), row("gem", "Grim Pillars"), row("gem", "Scouring Flame"),
+                        row("gem", "X"), row("pile", "Verisium"), row("random", None), row("unknown", None)])
+        self.assertEqual([x["label"] for x in got], ["60 Ex", "~2.0 Div (rao)", "~30.0 Div (rao)", "chưa ai rao", "đang tra…", "0.022 Ex/cái",
+                                                     "ngẫu nhiên", "chưa có giá"])
+        self.assertEqual([x["best"] for x in got], [False, True] + [False] * 6)      # a single seller's 30 Div does not count
+
+    def test_place(self):
+        self.assertEqual(runeshape.rows_rect(2560, 1440)[0], 66)        # 16:9: no black bars
+        self.assertAlmostEqual(runeshape.ui_left(3440, 1361), 87, delta=1)
+
+    def test_open_check(self):
+        from PIL import Image
+        img = Image.new("RGB", (626, 694), (100, 90, 73))
+        self.assertFalse(runeshape.looks_open(runeshape.small(img)))
+        img.paste((177, 166, 146), (0, 10, 626, 58))
+        a = runeshape.small(img)
+        self.assertTrue(runeshape.looks_open(a))
+        self.assertTrue(runeshape.same(a, runeshape.small(img)))
+        img.paste((60, 50, 40), (400, 30, 600, 40))
+        self.assertFalse(runeshape.same(a, runeshape.small(img)))
+
+
+class Gems(unittest.TestCase):
+    def setUp(self):
+        self.calls, self.fail, self.empty = [], 0, False
+        self.g = gemprice.GemPrices(types.SimpleNamespace(data={"league": "My League"}, live_blocked_for=lambda: 0, _trade_http=self.http,
+                                                          lookup_item=lambda n: {"Divine Orb": {"ex": 300}}.get(n)))
+        self.retry, gemprice.RETRY_S = gemprice.RETRY_S, 0
+
+    def tearDown(self):
+        self.g.stop()
+        if self.g._thread:
+            self.g._thread.join(5)       # it may still be writing the file
+        gemprice.RETRY_S = self.retry
+        if os.path.exists(gemprice.PATH):
+            os.remove(gemprice.PATH)
+
+    def http(self, path, body=None):
+        self.calls.append((path, body))
+        if self.fail:
+            self.fail -= 1
+            raise RuntimeError("429")
+        if body:
+            return {"id": "q1", "total": 7, "result": [] if self.empty else ["a", "b"]}
+        offer = lambda amount, cur, level: {"listing": {"price": {"amount": amount, "currency": cur}},
+                                            "item": {"properties": [{"name": "[Skill]"}, {"name": "[GemLevel|Level]", "values": [["%d (Max)" % level, 0]]}]}}
+        return {"result": [offer(1, "exalted", 20), offer(90, "exalted", 20), offer(100, "exalted", 20), offer(110, "exalted", 20), offer(1, "divine", 20),
+                           offer(5, "exalted", 19), offer(3, "strange", 20), None]}
+
+    def wait(self, *gem):
+        end = time.time() + 5
+        while self.g.get(*gem) == "wait" and time.time() < end:
+            time.sleep(0.01)
+        return self.g.get(*gem)
+
+    def test_lookup_is_done_once_and_remembered(self):
+        self.fail = 2
+        r = self.wait("Grim Pillars", 20)
+        self.assertEqual((r["ex"], r["n"], r["url"]), (105, 7, gemprice.WEB + "My%20League/q1"))     # bait offer, wrong level, unknown currency dropped
+        self.assertEqual(self.calls[2][1]["query"]["filters"]["misc_filters"]["filters"]["gem_level"], {"min": 20, "max": 20})
+        self.assertEqual(len(self.calls), 4)                                         # 2 refused + search + fetch
+        self.assertEqual(gemprice.GemPrices(self.g.prices).get("Grim Pillars", 20)["ex"], 105)       # also after a restart
+        self.assertEqual(self.g.version, 1)
+
+    def test_nobody_sells(self):
+        self.empty = True
+        self.assertIsNone(self.wait("Grim Pillars")["ex"])
+
+    def test_gives_up_for_a_while(self):
+        self.fail = 99
+        self.assertEqual(self.wait("Grim Pillars"), "error")
+        self.assertEqual(len(self.calls), gemprice.TRIES)
 
 
 class Config(unittest.TestCase):
@@ -127,6 +390,13 @@ class Config(unittest.TestCase):
         self.assertTrue(s.config["auto_apply_update"])
         s.update_config({"auto_apply_update": False})       # the user's own choice
         self.assertFalse(common.Store().config["auto_apply_update"])
+        os.remove(common.CONFIG_PATH)
+
+    def test_old_overlay_setting_is_kept(self):
+        with open(common.CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump({"runeshape_rpc": False, "hotkeys": {"equip": "Ctrl+Alt+E"}}, f)
+        c = common.Store().config
+        self.assertEqual((c["runeshape_overlay"], "equip" in c["hotkeys"]), (False, False))
         os.remove(common.CONFIG_PATH)
 
     def test_bom_is_accepted(self):
@@ -159,6 +429,39 @@ class Web(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+
+class Settings(unittest.TestCase):
+    def setUp(self):
+        self.started = []
+        self.app = types.SimpleNamespace(store=common.Store(), runeshape=None,
+                                         hotkeys=types.SimpleNamespace(change=self.started.append))
+        self.srv = web.start_server(self.app, 0)
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        os.remove(common.CONFIG_PATH)
+
+    def post(self, path, body):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
+        c.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+        r = c.getresponse()
+        out = r.status, json.loads(r.read())
+        c.close()
+        return out
+
+    def test_bad_values_are_refused_and_not_saved(self):
+        for body in ({"price_interval_min": 0}, {"hotkeys": {"guide": "Z"}}):
+            code, r = self.post("/api/config", body)
+            self.assertEqual((code, r["ok"]), (400, False))
+        self.assertEqual(self.app.store.config["hotkeys"]["guide"], "Ctrl+Alt+Z")
+        self.assertEqual(self.app.store.config["price_interval_min"], 30)
+
+    def test_hotkeys_apply_at_once(self):
+        self.assertEqual(self.post("/api/config", {"hotkeys": {"refresh": "F6"}})[0], 200)
+        self.assertEqual(self.post("/api/config", {"hotkeys": {"refresh": "F6"}, "price_interval_min": 60})[0], 200)
+        self.assertEqual([k["refresh"] for k in self.started], ["F6"])     # unchanged keys are not registered again
 
 
 class Update(unittest.TestCase):
@@ -218,26 +521,6 @@ class Update(unittest.TestCase):
         read = lambda p: pathlib.Path(p).read_text(encoding="utf-8")
         self.assertEqual((read(edited), read(edited + ".upstream"), read(plain)), ("mine", "new", "new"))
         self.assertFalse(os.path.exists(gone))
-
-
-@unittest.skipUnless(sys.platform == "win32", "Windows only")
-class Processes(unittest.TestCase):
-    def setUp(self):
-        self.saved = runeshape.EXE
-        runeshape.EXE = "poe2c_test_ping.exe"      # not the real name: a running Companion closes those
-
-    def tearDown(self):
-        runeshape.EXE = self.saved
-
-    def test_finds_a_running_exe(self):
-        exe = shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "ping.exe"), os.path.join(common.USER_DIR, runeshape.EXE))
-        p = subprocess.Popen([exe, "-n", "30", "127.0.0.1"], stdout=subprocess.DEVNULL, creationflags=runeshape.NOWIN)
-        try:
-            found = dict(runeshape._procs())
-            self.assertEqual(os.path.normcase(os.path.realpath(found[p.pid])), os.path.normcase(os.path.realpath(exe)))
-        finally:
-            p.kill()
-            p.wait()
 
 
 if __name__ == "__main__":

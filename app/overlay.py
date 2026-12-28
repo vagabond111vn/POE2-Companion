@@ -1,63 +1,47 @@
-"""Tkinter overlays: notice popup + zone guide HUD (dark, topmost, non-activating)."""
+"""Tkinter overlays: Runeshape prices + zone guide HUD (dark, topmost, non-activating)."""
 import tkinter as tk
 import time
 from winutil import make_overlay_window
 
 BG = "#0e1117"; BG2 = "#161b22"; BG3 = "#1c222d"; FG = "#e6edf3"; MUTED = "#8b949e"; BORDER = "#2b3342"
-GOLD = "#f2c14e"; CYAN = "#56d4dd"; GREEN = "#3fb950"; BLUE = "#58a6ff"; AMBER = "#e3b341"; RED = "#f85149"
+GOLD = "#f2c14e"
 FONT = "Segoe UI"
-POPUP_W = 520
 
 
-class MessagePopup:
-    """Small non-activating notice popup (e.g. 'saved as equipped'). v1.4.0: replaces the removed Ctrl+D price-check popup."""
+class RuneshapeLabels:
+    """Prices to the right of the Runeshape Combinations list. Clicks go through to the game."""
+    CLEAR = "#010203"
 
     def __init__(self, root):
         self.root = root
         self.win = None
-        self.after_id = None
 
-    def hide(self, *_):
-        if self.after_id:
-            try:
-                self.root.after_cancel(self.after_id)
-            except Exception:
-                pass
-            self.after_id = None
+    def hide(self):
         if self.win:
-            try:
-                self.win.destroy()
-            except Exception:
-                pass
+            self.win.destroy()
             self.win = None
 
-    def show_message(self, title, lines, timeout_s=6, accent=BLUE):
-        self.hide()
-        w = tk.Toplevel(self.root)
-        self.win = w
-        w.overrideredirect(True)
-        w.attributes("-topmost", True)
-        w.attributes("-alpha", 0.97)
-        w.configure(bg=BORDER)
-        wrap = tk.Frame(w, bg=BG)
-        wrap.pack(fill="both", expand=True, padx=1, pady=1)
-        tk.Frame(wrap, bg=accent, height=3).pack(fill="x")
-        body = tk.Frame(wrap, bg=BG, padx=12, pady=10)
-        body.pack(fill="both", expand=True)
-        tk.Label(body, text=title, fg=FG, bg=BG, font=(FONT, 12, "bold"), anchor="w", justify="left",
-                 wraplength=POPUP_W).pack(fill="x")
-        for l in lines:
-            tk.Label(body, text=l, fg=MUTED, bg=BG, font=(FONT, 9), anchor="w", justify="left",
-                     wraplength=POPUP_W).pack(fill="x", pady=(4, 0))
-        w.update_idletasks()
-        make_overlay_window(w)
-        ww, wh = w.winfo_reqwidth(), w.winfo_reqheight()
-        px, py = w.winfo_pointerxy()
-        sw, sh = w.winfo_screenwidth(), w.winfo_screenheight()
-        x = px + 28 if px + 28 + ww < sw else px - ww - 28
-        y = min(max(10, py - wh // 3), sh - wh - 10)
-        w.geometry("+%d+%d" % (max(0, x), y))
-        self.after_id = self.root.after(int(timeout_s * 1000), self.hide)
+    def show(self, rows, place):
+        x, y, h = place
+        if not self.win:
+            self.win = w = tk.Toplevel(self.root)
+            w.overrideredirect(True)
+            w.attributes("-topmost", True)
+            w.configure(bg=self.CLEAR)
+            try:
+                w.attributes("-transparentcolor", self.CLEAR)
+            except tk.TclError:      # not on Windows
+                pass
+        w = self.win
+        for c in w.winfo_children():
+            c.destroy()
+        size = -max(13, round(h * 0.0145))      # negative = pixels
+        for r in rows:
+            top = r["best"]
+            tk.Label(w, text="★ " + r["label"] if top else r["label"], fg=BG if top else FG if r["ex"] else MUTED, bg=GOLD if top else BG, padx=6, pady=1,
+                     font=(FONT, size, "bold" if r["ex"] else "normal")).place(x=0, y=round(r["y"]), anchor="w")
+        w.geometry("%dx%d+%d+%d" % (round(h * 0.2), round(h * 0.7), x, y))
+        make_overlay_window(w, click_through=True)
 
 
 class GuideHUD:
@@ -84,6 +68,9 @@ class GuideHUD:
             self.show()
 
     def hide(self):
+        if self.timer_after:       # otherwise every hide + show leaves one more 1 s timer running
+            self.root.after_cancel(self.timer_after)
+            self.timer_after = None
         if self.win:
             self._save_pos()
             self.win.destroy()
@@ -291,11 +278,13 @@ class GuideHUD:
                        if not done.get(r["id"]) and z2["name"] != zd["name"]]
             total = sum(len(z2["rewards"]) for z2 in a["zones"])
             got = total - len(missing) - len([r for r in zd["rewards"] if not done.get(r["id"])])
-            self._lbl("%s: %d/%d thưởng vĩnh viễn" % (a["act"], got, total), fg="#3fb950", size=9, bold=True, pady=(8, 2))
+            self._lbl("%s: %d/%d thưởng vĩnh viễn" % (a["act"], got, total) if total else
+                      "%s chưa có dữ liệu thưởng — xem màn Passive Skill trong game." % a["act"],
+                      fg="#3fb950" if total else MUTED, size=9, bold=bool(total), pady=(8, 2))
             for zn, r in missing[:6]:
                 self._check(r["id"], r["text"].split(" — ")[0], False, zone=zn)
         else:
-            self._lbl("Zone chưa có trong dữ liệu guide (Act 5/6 của 1.0 hoặc zone mới).", fg=MUTED, size=9, pady=(6, 0))
+            self._lbl("Zone chưa có trong dữ liệu guide.", fg=MUTED, size=9, pady=(6, 0))
             self._lbl("Có thể thêm vào data/zones.json. Mở màn Passive Skill trong game để xem bonus campaign còn thiếu.",
                       fg=MUTED, size=9)
             all_r = guide.all_rewards()

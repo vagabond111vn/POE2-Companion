@@ -1,5 +1,5 @@
 """Shared paths, logging, config & state persistence for PoE2 Companion."""
-import json, os, threading, logging, copy, time
+import json, math, os, threading, logging, copy, time
 from logging.handlers import RotatingFileHandler
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -12,7 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.4.6"
+VERSION = "1.6.1"
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
 # ---------- logging (file + in-memory ring for the dashboard) ----------
@@ -41,26 +41,6 @@ log.addHandler(_fh)
 log.addHandler(ring)
 
 
-def documents_dir():
-    """Real 'Documents' folder (handles OneDrive / moved Documents)."""
-    try:
-        import ctypes
-        from ctypes import wintypes
-        buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
-        # CSIDL_PERSONAL = 5
-        if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:
-            return buf.value
-    except Exception:
-        pass
-    return os.path.join(os.path.expanduser("~"), "Documents")
-
-
-def default_filter_dir():
-    return os.path.join(documents_dir(), "My Games", "Path of Exile 2")
-
-
-from presets import PRESET_PROFILES  # noqa: E402
-
 DEFAULT_CONFIG = {
     "league": "auto",                 # "auto" or exact league name
     "league_auto_switch": True,       # explicit league that has ended -> switch back to "auto"
@@ -75,29 +55,18 @@ DEFAULT_CONFIG = {
     "update_branch": "main",
     "github_token": "",               # optional fine-grained PAT (Contents: read) for a PRIVATE repo; stays in user/config.json only
     "client_txt": "",                 # "" = auto-detect
-    "filter_dir": "",                 # "" = Documents/My Games/Path of Exile 2
-    "base_filter": "auto",            # "auto" = filter currently selected in game, "" = none, or file path
-    "filter_auto_update": True,
-    "filter_interval_min": 90,
     "price_interval_min": 30,
-    # v1.4.0: Expedition "Runeshape Combinations" panel -> automatic price overlay (screen OCR, no hotkey, no trade2)
-    "runeshape_rpc": True,
+    "runeshape_overlay": True,        # prices beside the in-game "Runeshape Combinations" list
     "unique_ref_league": "auto",      # previous league used as price reference while the new league has no unique data
     "guide_visible": True,
     "guide_collapsed": False,
     "guide_pos": [None, None],
     "guide_width": 380,
     # v1.4.0: the Ctrl+D price check was removed; F5 is registered only while PoE 2 is focused
-    "hotkeys": {"hideout": "F5", "guide": "Ctrl+Alt+Z", "equip": "Ctrl+Alt+E", "refresh": "Ctrl+Alt+R"},
-    "thresholds": {"divine_tier_div": 1.0, "high_ex": 25, "mid_ex": 4, "sell_ex": 3},
-    "filter_waystone_min_tier": 15,
-    "filter_min_trades": 3,
-    "style_filter": "auto",           # FilterBlade/NeverSink file to learn tier colours/sounds from ("auto" = base or newest Test_*)
+    "hotkeys": {"hideout": "F5", "guide": "Ctrl+Alt+Z", "refresh": "Ctrl+Alt+R"},
     "flip": {},                       # Currency & Flipping settings (see flipping.DEFAULT_FLIP)
     "flip_league": "auto",
     "flip_watchlist": [],
-    "active_profile": "lightning_cold_caster",
-    "profiles": copy.deepcopy(PRESET_PROFILES),
     "waystone_avoid": [
         "reduced Maximum Resistances", "Monsters have #% chance to Poison", "Players are Cursed with",
         "Monsters' skills Chain", "reduced Recovery Rate", "Monsters fire # additional Projectiles",
@@ -111,7 +80,7 @@ _lock = threading.RLock()
 def _deep_merge(base, override):
     out = copy.deepcopy(base)
     for k, v in (override or {}).items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict) and k != "profiles":
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = _deep_merge(out[k], v)
         else:
             out[k] = v
@@ -119,10 +88,47 @@ def _deep_merge(base, override):
 
 
 def _atomic_write_json(path, obj):
+    for left in (4, 3, 2, 1, 0):
+        try:
+            text = json.dumps(obj, ensure_ascii=False, indent=2)
+            break
+        except RuntimeError:        # another thread added a key while we were reading the dict
+            if not left:
+                raise
+            time.sleep(0.01)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2)
+        f.write(text)
     os.replace(tmp, path)
+
+
+# setting -> (label, min, max). An emptied number box arrives as 0, which would e.g. re-download prices every minute.
+LIMITS = {
+    "price_interval_min": ("Chu kỳ giá (phút)", 10, 1440),
+    "guide_width": ("Độ rộng HUD", 240, 900), "update_check_interval_h": ("Chu kỳ kiểm tra cập nhật (giờ)", 1, 720),
+    "league_check_interval_h": ("Chu kỳ kiểm tra league (giờ)", 1, 720), "gold_fees_interval_h": ("Chu kỳ Gold fee (giờ)", 1, 720),
+    "flip": {"capital": ("Vốn", 0.01, 1e9), "min_units": ("Số món tối thiểu", 0, 1e9), "min_vol_ex": ("KL tối thiểu", 0, 1e9),
+             "slippage_pct": ("Trượt giá", 0, 50), "gold_value_ex_per10k": ("Giá trị 10k Gold", 0, 1e6),
+             "history_h": ("Số giờ lịch sử", 1, 72), "take_pct": ("% KL chiếm tối đa", 0.1, 100),
+             "min_margin_pct": ("Lời tối thiểu", 0, 1000), "fee_mult": ("Hệ số Gold", 0, 100),
+             "max_range_pct": ("Biên độ tối đa", 1, 1e5), "wick_pct": ("Kẹp wick", 0.1, 100),
+             "queue_ticks": ("Số bậc chen hàng", 0, 100), "max_drift_pct": ("Lệch xu hướng", 0.1, 1000),
+             "leg_buffer_pct": ("Đệm mỗi chân", 0, 50)},
+}
+
+
+def check_limits(patch, limits=LIMITS):
+    """Raise ValueError (message for the user) when a number in a settings patch is missing or out of range."""
+    for k, v in patch.items():
+        lim = limits.get(k)
+        if isinstance(lim, dict):
+            if not isinstance(v, dict):
+                raise ValueError("%s không hợp lệ" % k)
+            check_limits(v, lim)
+        elif lim:
+            label, lo, hi = lim
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi:
+                raise ValueError("%s phải là số từ %g đến %g" % (label, lo, hi))
 
 
 def _keep_bad(path):
@@ -135,14 +141,16 @@ class Store:
     """Thread-safe JSON-backed config + state."""
     def __init__(self):
         self.config = copy.deepcopy(DEFAULT_CONFIG)
-        self.state = {"rewards_done": {}, "equipped": {}, "unknown_zones": []}
+        self.state = {"rewards_done": {}, "unknown_zones": []}
         try:
             with open(CONFIG_PATH, encoding="utf-8-sig") as f:
                 self.config = _deep_merge(DEFAULT_CONFIG, json.load(f))
-            # make sure presets exist even after user edits
-            for k, v in PRESET_PROFILES.items():
-                self.config["profiles"].setdefault(k, copy.deepcopy(v))
             self._migrate()
+            # v1.6.0: the overlay is built in; loot filter, build profiles and item scoring are gone
+            if "runeshape_rpc" in self.config:
+                self.config["runeshape_overlay"] = bool(self.config.pop("runeshape_rpc"))
+            for k in ("equip", "reload_filter"):
+                self.config["hotkeys"].pop(k, None)
         except FileNotFoundError:
             pass
         except Exception as e:
@@ -192,7 +200,6 @@ class Store:
             c.setdefault("hotkeys", {}).pop("evaluate", None)
             for k in ("auto_eval_on_copy", "only_when_game_focused", "overlay_timeout_s", "live_trade"):
                 c.pop(k, None)
-            c.setdefault("runeshape_rpc", True)
             c["cfg_migrated"] = "1.4.0"
             log.info("Config migrate -> 1.4.0 (bo Ctrl+D soi gia, them overlay gia Expedition)")
 
@@ -209,9 +216,3 @@ class Store:
             self.config = _deep_merge(self.config, patch)
             self.save_config()
         return self.config
-
-    def profile(self):
-        p = self.config["profiles"].get(self.config.get("active_profile"))
-        if not p:
-            p = next(iter(self.config["profiles"].values()))
-        return p

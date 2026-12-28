@@ -1,8 +1,6 @@
-"""PoE2 Companion — entry point. ToS-safe: Client.txt tail, .filter write, public APIs, read-only screen OCR of the
-Runeshape Combinations panel (v1.4.0, no input is sent to the game except F5 -> /hideout)."""
+"""PoE2 Companion — entry point. ToS-safe: Client.txt tail, public APIs, a picture of the screen for the Runeshape
+Combinations prices; no input is sent to the game except F5 -> /hideout."""
 import os, sys, time, queue, threading, webbrowser, traceback
-
-GREEN_ACCENT = "#3fb950"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if "--selftest" in sys.argv:      # before importing common: the self-test must not touch the real user/ folder
@@ -30,23 +28,19 @@ class App:
         self.datasync = DataSync(self)
         self.updater = Updater(self.store, notify=self.notify, on_restart=self.restart_for_update,
                                is_busy=winutil.game_running)
-        self.filter_reason = ""
         self.ui_q = queue.Queue()
         self.zone_state = {"zone": None, "area_id": None, "level": None, "kind": "unknown", "since": time.time()}
-        self.map_session = {"start": time.time(), "count": 0, "count_done": 0, "total_time": 0.0, "seen": [],
-                            "current_start": None, "history": []}
+        self.map_session = self._new_session()
         self.session_checks = set()
-        self.last_eval = None
-        self.filter_status = self.store.state.get("filter_status") or {}
         self.zone_history = []
         self.root = None
-        self.popup = None
         self.hud = None
         self.hotkeys = None
         self.watcher = None
         self.tray = None
         self.runeshape = None
         self._stop = threading.Event()
+        self._chat_last = 0.0
 
     # ------------------------------------------------------------------ helpers
     def ui(self, fn, *a):
@@ -63,38 +57,44 @@ class App:
         return self._detected
 
     # ------------------------------------------------------------------ zone handling
+    @staticmethod
+    def _new_session():
+        # runs: "area|seed" -> {"name", "level", "sec"}; current = run being timed (or paused in the hideout)
+        return {"start": time.time(), "count": 0, "count_done": 0, "total_time": 0.0, "runs": {}, "current": None,
+                "current_start": None}
+
+    def session_info(self):
+        """Map session for the dashboard."""
+        s = self.map_session
+        runs = [{"name": r["name"], "level": r["level"], "sec": round(self._run_sec(k)), "running": k == s["current"] and bool(s["current_start"])}
+                for k, r in list(s["runs"].items())[-20:]]
+        return {"start": s["start"], "count": s["count"], "count_done": s["count_done"], "total_time": round(s["total_time"]),
+                "avg": round(s["total_time"] / s["count_done"]) if s["count_done"] else 0, "runs": runs[::-1]}
+
+    def _run_sec(self, key):
+        s = self.map_session
+        r = s["runs"].get(key)
+        if not r:
+            return 0
+        return r["sec"] + (time.time() - s["current_start"] if key == s["current"] and s["current_start"] else 0)
+
     def on_zone(self, zone, area_id, level, seed, initial=False):
-        from zones import classify
+        from zones import act_of, classify
         kind = classify(zone, area_id, level, self.guide)
         now = time.time()
-        prev = self.zone_state
         hit = self.guide.lookup(zone)
-        # map session accounting
+        # map session accounting: the clock runs only inside the map, and goes on when the player returns through a portal
         s = self.map_session
-        if prev.get("kind") == "map" and s.get("current_start") and kind != "map":
-            pass  # still counting until a new map starts; leaving to hideout pauses below
-        if kind == "map" and not initial:
-            key = "%s|%s" % (area_id or zone, seed or "")
-            if key not in s["seen"]:
-                if s.get("current_start"):
-                    self._close_map(now)
-                s["seen"].append(key)
-                s["count"] += 1
-                s["current_start"] = now
-                s["current_name"] = zone
-        elif kind in ("hideout", "town") and s.get("current_start") and not initial:
-            self._close_map(now)
+        if not initial:
+            self._pause_map(now)
+            if kind == "map":
+                key = "%s|%s" % (area_id or zone, seed or "")
+                if key not in s["runs"]:
+                    s["runs"][key] = {"name": zone, "level": level, "sec": 0.0}
+                    s["count"] += 1
+                s["current"], s["current_start"] = key, now
         self.zone_state = {"zone": zone, "area_id": area_id, "level": level, "kind": kind, "since": now,
-                           "act": hit[0]["act"] if hit else None}
-        # evalfix 20261212: remember the character's current (non-town) zone level for level-aware item scoring
-        if level and kind not in ("town", "hideout"):
-            try:
-                if int(level) != self.store.state.get("progress_level") or zone != self.store.state.get("progress_zone"):
-                    self.store.state["progress_level"] = int(level)
-                    self.store.state["progress_zone"] = zone
-                    self.store.save_state()
-            except Exception:
-                pass
+                           "act": hit[0]["act"] if hit else act_of(area_id)}
         if not hit and kind in ("campaign", "unknown") and zone not in self.store.state.setdefault("unknown_zones", []):
             self.store.state["unknown_zones"].append(zone)
             self.store.save_state()
@@ -104,26 +104,25 @@ class App:
         if self.hud:
             self.ui(self.hud.render)
 
-    def _close_map(self, now):
+    def _pause_map(self, now):
         s = self.map_session
-        dur = now - s["current_start"]
-        if 5 < dur < 3 * 3600:
-            s["count_done"] += 1
-            s["total_time"] += dur
-            s["history"].append({"name": s.get("current_name"), "sec": round(dur)})
-            s["history"] = s["history"][-30:]
-        s["current_start"] = None
+        if s["current_start"]:
+            dur = now - s["current_start"]
+            if dur < 3 * 3600:          # longer = the PC was asleep or the player was away
+                s["runs"][s["current"]]["sec"] += dur
+            s["current_start"] = None
+        done = [r["sec"] for r in s["runs"].values() if r["sec"] > 5]
+        s["count_done"], s["total_time"] = len(done), sum(done)
 
     def map_timer_text(self):
         s = self.map_session
-        if s.get("current_start"):
-            sec = int(time.time() - s["current_start"])
+        if s["current_start"]:
+            sec = int(self._run_sec(s["current"]))
             return "⏱ %s · map #%d" % ("%d:%02d" % divmod(sec, 60), s["count"])
         return "⏱ —"
 
     def reset_session(self):
-        self.map_session = {"start": time.time(), "count": 0, "count_done": 0, "total_time": 0.0, "seen": [],
-                            "current_start": None, "history": []}
+        self.map_session = self._new_session()
         self.session_checks.clear()
         if self.hud:
             self.ui(self.hud.render)
@@ -143,43 +142,11 @@ class App:
         if self.hud:
             self.ui(self.hud.render)
 
-    # ------------------------------------------------------------------ evaluation
-    def evaluate_text(self, text, show=True):
-        """Build-score evaluator for the dashboard 'Dan text item' box (last_eval). v1.4.0: the Ctrl+D price-check popup
-        was removed, so nothing is shown in game ('show' is kept for API compatibility and ignored)."""
-        from evaluator import evaluate
-        try:
-            res = evaluate(text, self.store, self.prices)
-        except Exception as e:
-            log.exception("Lỗi chấm item: %s", e)
-            res = {"title": "Lỗi đọc item", "verdict": "Lỗi", "verdict_kind": "danger", "lines": [str(e)], "tags": [],
-                   "item": {}, "profile": ""}
-        if res is None:
-            return None
-        res["time"] = time.time()
-        self.last_eval = res
-        return res
-
-    def set_equipped_from_last(self):
-        r = self.last_eval
-        if not r or r.get("score") is None:
-            return False
-        cls = r["item"].get("item_class")
-        self.store.state.setdefault("equipped", {})[cls] = {"name": r["title"], "score": r.get("_score_raw", r["score"]),
-                                                            "time": time.time(), "profile": r.get("profile")}
-        self.store.save_state()
-        log.info("Đã lưu '%s' làm đồ đang mặc cho slot %s", r["title"], cls)
-        if self.popup:
-            self.ui(self.popup.show_message, "Đã lưu '%s' làm đồ đang mặc" % r["title"],
-                    ["Slot: %s · %s điểm." % (cls, r["score"])], 4, GREEN_ACCENT)
-        return True
-
-    # ------------------------------------------------------------------ prices / filter
-    def refresh_prices(self, then_filter=True):
+    # ------------------------------------------------------------------ prices
+    def refresh_prices(self):
         def work():
-            ok = self.prices.refresh()
-            if ok and then_filter:
-                self.generate_filter()
+            if self.prices.refresh():
+                self.flipper.check_watchlist()
         threading.Thread(target=work, daemon=True, name="PriceRefresh").start()
 
     def notify(self, title, msg):
@@ -203,51 +170,22 @@ class App:
     def refresh_flipping(self):
         threading.Thread(target=self.flipper.refresh, daemon=True, name="FlipRefresh").start()
 
-    def generate_filter(self):
-        import filtergen
-        try:
-            bases, base_known = self.prices.filter_base_sets()
-            st = filtergen.generate(self.prices, self.store.config, bases, self.store.state.get("last_base_filter"), base_known)
-            if st.get("base"):
-                self.store.state["last_base_filter"] = st["base"]
-            st["errors"] = filtergen.validate_syntax(st["path"])
-            st["ok"] = not st["errors"]
-            st["reason"] = self.filter_reason or "thủ công"
-            self.filter_reason = ""
-            try:
-                self.datasync.take_snapshot()
-            except Exception:
-                pass
-            self.filter_status = st
-        except Exception as e:
-            log.error("Tạo filter thất bại: %s", e)
-            self.filter_status = {"ok": False, "error": str(e), "time": time.time()}
-        self.store.state["filter_status"] = self.filter_status
-        self.store.save_state()
-        return self.filter_status
-
     def scheduler(self):
-        self.prices.ensure_base_names()
+        fails = retry_at = 0
         while not self._stop.is_set():
             try:
                 cfg = self.store.config
                 age_min = (time.time() - (self.prices.data.get("updated") or 0)) / 60
-                f_age = (time.time() - (self.filter_status.get("time") or 0)) / 60
                 interval = float(cfg.get("price_interval_min", 60))
                 if self.prices.data.get("warning"):
                     interval = min(interval, 10)  # waiting for a brand-new league's data -> re-check every 10 min
-                if age_min >= interval and not self.prices.busy:
+                if age_min >= interval and not self.prices.busy and time.time() >= retry_at:
                     ok = self.prices.refresh()
-                    if ok and cfg.get("filter_auto_update"):
-                        need, why = self.datasync.filter_needed(f_age)
-                        if need:
-                            self.filter_reason = why
-                            self.generate_filter()
-                        else:
-                            log.info("Giá đã cập nhật — bỏ qua tạo lại filter: %s", why)
-                elif cfg.get("filter_auto_update") and f_age >= float(cfg.get("filter_interval_min", 90)) and self.prices.data.get("items"):
-                    self.filter_reason = "định kỳ"
-                    self.generate_filter()
+                    # both price sites down: wait longer each time (1, 2, 4 ... 15 min) instead of asking every minute
+                    fails = 0 if ok else fails + 1
+                    retry_at = 0 if ok else time.time() + min(15, 2 ** (fails - 1)) * 60 - 5
+                    if ok:
+                        self.flipper.check_watchlist()     # items that are not on the Currency Exchange (uniques)
                 self.datasync.tick()
             except Exception as e:
                 log.exception("scheduler: %s", e)
@@ -265,29 +203,34 @@ class App:
     # ------------------------------------------------------------------ hotkeys / clipboard
     def on_hotkey(self, name):  # hotkey thread
         if name == "hideout":
-            self.hideout_hotkey()
+            self.chat_hotkey(name, "/hideout")
         elif name == "guide":
             self.ui(self.hud.toggle)
-        elif name == "equip":
-            self.set_equipped_from_last()
         elif name == "refresh":
-            log.info("Hotkey: cập nhật giá + filter")
-            self.refresh_prices(True)
+            log.info("Hotkey: cập nhật giá")
+            self.refresh_prices()
 
-    def hideout_hotkey(self):
-        """F5 while PoE 2 is focused: send Enter, /hideout, Enter to the game chat. Runs on the hotkey thread."""
+    def chat_hotkey(self, name, cmd):
+        """One key press while PoE 2 is focused = one chat command (Enter, cmd, Enter). Runs on the hotkey thread."""
+        combo = self.store.config["hotkeys"].get(name) or ""
         try:
             if not winutil.game_focused():
-                return
-            if time.time() - getattr(self, "_ho_last", 0) < 0.8:
-                return          # debounce: holding / double-tapping F5 must not spam chat
-            self._ho_last = time.time()
-            if winutil.send_chat_command("/hideout"):
-                log.info("F5: đã gửi /hideout")
-            else:
-                log.info("F5: bỏ qua /hideout (đang giữ Ctrl/Alt/Shift/Win hoặc PoE 2 không còn focus)")
+                return False
+            if time.time() - self._chat_last < 0.8:
+                return False    # debounce: holding / double-tapping the key must not spam chat
+            self._chat_last = time.time()
+            if winutil.send_chat_command(cmd, winutil.parse_hotkey(combo)[1]):
+                log.info("%s: đã gửi %s", combo, cmd)
+                return True
+            log.info("%s: bỏ qua %s (đang giữ Ctrl/Alt/Shift/Win hoặc PoE 2 không còn focus)", combo, cmd)
         except Exception as e:
-            log.exception("F5 hideout: %s", e)
+            log.exception("%s %s: %s", combo, cmd, e)
+        return False
+
+    def start_hotkeys(self):
+        self.hotkeys = winutil.HotkeyThread(self.store.config["hotkeys"], self.on_hotkey, on_conflict=lambda combo: self.notify(
+            "Phím %s chưa dùng được" % combo, "App khác đang giữ phím này. Tắt app đó hoặc đổi phím trong Dashboard → Cài đặt."))
+        self.hotkeys.start()
 
     def _poll_focus(self):
         try:
@@ -297,8 +240,6 @@ class App:
                 self.hotkeys.set_game_hotkeys(focused)
             if self.hud:
                 self.hud.set_focus_visible(focused)
-            if not focused and self.popup and self.popup.win:
-                self.popup.hide()
         except Exception as e:
             log.warning("focus: %s", e)
         if not self._stop.is_set():
@@ -333,21 +274,19 @@ class App:
         M = pystray.MenuItem
         menu = pystray.Menu(
             M("Mở Dashboard", lambda: webbrowser.open(URL), default=True),
-            M("Bật/tắt Zone Guide (%s)" % self.store.config["hotkeys"]["guide"], lambda: self.ui(self.hud.toggle)),
-            M("%s trong game: về Hideout (/hideout)" % (self.store.config["hotkeys"].get("hideout") or "F5"), lambda: None, enabled=False),
-            M("Cập nhật giá + filter ngay", lambda: self.refresh_prices(True)),
+            M(lambda item: "Bật/tắt Zone Guide (%s)" % self.store.config["hotkeys"]["guide"], lambda: self.ui(self.hud.toggle)),
+            M(lambda item: "%s trong game: về Hideout (/hideout)" % (self.store.config["hotkeys"].get("hideout") or "F5"), lambda: None, enabled=False),
+            M("Cập nhật giá ngay", self.refresh_prices),
             M(lambda item: "⬆ Cập nhật lên v%s & khởi động lại" % (self.updater.info.get("latest") or "?"),
               lambda: self.updater.apply(), visible=lambda item: bool(self.updater.info.get("available"))),
             M("Kiểm tra bản cập nhật", lambda: threading.Thread(target=self.updater.check, daemon=True).start()),
-            M("Runeshape price overlay (RuneshapePriceChecker)",
-              lambda: (self.store.update_config({"runeshape_rpc": not self.store.config.get("runeshape_rpc", True)}),
-                       self.runeshape and self.runeshape.wake()),
-              checked=lambda item: bool(self.store.config.get("runeshape_rpc", True))),
+            M("Hiện giá Runeshape", lambda: self.store.update_config({"runeshape_overlay": not self.store.config["runeshape_overlay"]}),
+              checked=lambda item: self.store.config["runeshape_overlay"]),
             pystray.Menu.SEPARATOR,
             M("Thoát", lambda: self.ui(self.quit)),
         )
         hk_ = self.store.config["hotkeys"]
-        self.tray = pystray.Icon("PoE2Companion", img, ("PoE2 Companion — %s về Hideout · giá Runeshape: RuneshapePriceChecker" % (hk_.get("hideout") or "F5"))[:127], menu)
+        self.tray = pystray.Icon("PoE2Companion", img, "PoE2 Companion — %s về Hideout" % (hk_.get("hideout") or "F5"), menu)
         self.tray.run_detached()
 
     def quit(self):
@@ -379,8 +318,8 @@ class App:
     # ------------------------------------------------------------------ run
     def run(self):
         import tkinter as tk
-        from overlay import MessagePopup, GuideHUD
-        from runeshape import RuneshapeManager
+        from overlay import GuideHUD, RuneshapeLabels
+        from runeshape import Runeshape
         from zones import ClientWatcher
         import web
         winutil.set_dpi_aware()
@@ -391,13 +330,11 @@ class App:
         self.root = tk.Tk()
         self.root.withdraw()
         self.root.title("PoE2 Companion")
-        self.popup = MessagePopup(self.root)
         self.hud = GuideHUD(self.root, self)
         self.watcher = ClientWatcher(self.client_txt_path, self.on_zone)
         self.watcher.start()
-        self.hotkeys = winutil.HotkeyThread(self.store.config["hotkeys"], self.on_hotkey)
-        self.hotkeys.start()
-        self.runeshape = RuneshapeManager(self)
+        self.start_hotkeys()
+        self.runeshape = Runeshape(self, RuneshapeLabels(self.root))
         self.runeshape.start()
         self.start_tray()
         if self.store.config.get("guide_visible", True):

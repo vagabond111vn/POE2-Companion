@@ -1,12 +1,10 @@
 """Live market prices for PoE 2 from poe.ninja (exchange) + poe2scout (currency & uniques), cached locally."""
-import json, os, time, threading, urllib.request, urllib.parse, urllib.error
+import http.client, json, os, time, threading, urllib.request, urllib.parse, urllib.error
 from common import CACHE_DIR, USER_AGENT, log
 
 SCOUT = "https://api.poe2scout.com"
 NINJA = "https://poe.ninja/poe2/api/economy"
-REPOE_BASES = "https://repoe-fork.github.io/poe2/base_items.min.json"
 CACHE_PATH = os.path.join(CACHE_DIR, "prices.json")
-BASES_PATH = os.path.join(CACHE_DIR, "base_names.json")
 TRADE2_ITEMS = "https://www.pathofexile.com/api/trade2/data/items"
 TRADE2_ITEMS_PATH = os.path.join(CACHE_DIR, "trade2_items.json")
 
@@ -40,10 +38,29 @@ GROUP_LABEL = {"currency": "Currency", "fragments": "Fragments/Keys", "runes": "
                "unique": "Uniques"}
 
 
+RETRY_WAIT = (1.5, 4)     # seconds before the 2nd and 3rd try
+KEEP_H = 6                # a category that could not be downloaded keeps its last prices this long
+_down = {}                # host -> requests in a row that failed for good
+
+
 def http_json(url, timeout=20):
+    """GET json. Dropped connections, timeouts and 5xx are tried again, unless the host looks completely down."""
+    host = urllib.parse.urlsplit(url).netloc
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+    waits = RETRY_WAIT if _down.get(host, 0) < 2 else ()
+    for wait in (*waits, None):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                out = json.loads(r.read().decode("utf-8"))
+            _down[host] = 0
+            return out
+        except (OSError, http.client.HTTPException) as e:      # URLError, HTTPError, timeouts and resets are all OSError
+            if isinstance(e, urllib.error.HTTPError) and e.code not in (500, 502, 503, 504):
+                raise
+            if wait is None:
+                _down[host] = _down.get(host, 0) + 1
+                raise
+        time.sleep(wait)
 
 
 
@@ -58,13 +75,23 @@ def _trade2_types(d):
     return out
 
 
+def _trade2_uniques(d):
+    """{unique name: [current base types]} from the same list."""
+    out = {}
+    for g in (d or {}).get("result", []):
+        for e in g.get("entries", []):
+            if e.get("name") and e.get("type"):
+                out.setdefault(e["name"], []).append(e["type"])
+    return out
+
+
 class PriceBook:
     def __init__(self, store):
         self.store = store
         self.lock = threading.RLock()
         self.data = {"league": None, "updated": 0, "divine_ex": None, "chaos_ex": None, "items": {},
                      "uniques": {}, "uniq2": {}, "sources": [], "warning": "", "fallback_from": None}
-        # v1.4.0: the trade2 live price check (Ctrl+D popup) was removed; trade2 is only used for league detection
+        # v1.4.0: the trade2 live price check (Ctrl+D popup) was removed; trade2 is used for league detection and gem prices
         self._trade_lock = threading.Lock()
         self._trade_next = 0.0    # earliest time of next trade2 request (rate limit)
         self._trade_block = 0.0   # 429 back-off deadline
@@ -73,9 +100,10 @@ class PriceBook:
         self._rl_hist = {}        # policy -> [request timestamps]
         self._rl_seen = {}        # policy -> (hits reported by server, time reported)
         self._ref_cache = None
-        self.base_names = set()
         self.trade2_types = set()
-        self.repoe_fresh = False  # True once RePoE base names were (re)downloaded successfully this run / cache is recent
+        self.gems = []            # cut gems GGG's trade site knows
+        self.unique_types = {}    # unique name -> base types it exists on now
+        self._failed = set()      # (source, category) that could not be downloaded in the running refresh
         self.busy = False
         self.detected_league = None   # newest temp league seen on GGG trade2 (set by datasync.check_league)
         try:
@@ -87,11 +115,6 @@ class PriceBook:
             pass
         except Exception as e:
             log.warning("Cache giá lỗi: %s", e)
-        try:
-            with open(BASES_PATH, encoding="utf-8") as f:
-                self.base_names = set(json.load(f))
-        except Exception:
-            pass
 
     # ------------------------------------------------------------ league
     def ninja_leagues(self):
@@ -148,11 +171,15 @@ class PriceBook:
             league, wanted, warn = self.resolve_league()
             items, uniques, sources = {}, {}, []
             divine_ex = chaos_ex = None
+            self._failed = set()
+            with self.lock:
+                old = self.data if self.data.get("league") == league else {}
             # ---- poe2scout (Exalted-denominated)
             try:
                 scout_leagues = self.scout_leagues()
             except Exception as e:
                 scout_leagues = []
+                self._failed |= {("poe2scout", c) for c in (*SCOUT_CUR, *SCOUT_UNIQ)}
                 log.warning("poe2scout không phản hồi: %s", e)
             if league in scout_leagues:
                 enc = urllib.parse.quote(league)
@@ -162,9 +189,11 @@ class PriceBook:
                         d = http_json("%s/poe2/Leagues/%s/Currencies/ByCategory?category=%s&perPage=250" % (SCOUT, enc, cat))
                     except urllib.error.HTTPError as e:
                         if e.code != 404:
+                            self._failed.add(("poe2scout", cat))
                             log.warning("poe2scout %s: %s", cat, e)
                         continue
                     except Exception as e:
+                        self._failed.add(("poe2scout", cat))
                         log.warning("poe2scout %s: %s", cat, e); continue
                     for it in d.get("Items", []):
                         p = it.get("CurrentPrice")
@@ -172,7 +201,7 @@ class PriceBook:
                             continue
                         q = it.get("CurrentQuantity") or 0
                         items[it["Text"]] = {"name": it["Text"], "ex": float(p), "qty": q, "units": q,
-                                             "group": grp, "src": "poe2scout", "icon": it.get("IconUrl")}
+                                             "group": grp, "src": "poe2scout", "cat": cat, "icon": it.get("IconUrl")}
                         n_c += 1
                     time.sleep(0.25)
                 if "Divine Orb" in items:
@@ -186,6 +215,7 @@ class PriceBook:
                 try:
                     d = self.ninja_exchange(league, typ)
                 except Exception as e:
+                    self._failed.add(("poe.ninja", typ))
                     log.warning("poe.ninja %s: %s", typ, e); continue
                 core = d.get("core") or {}
                 primary = core.get("primary")
@@ -211,20 +241,23 @@ class PriceBook:
                     units = (vol / pv) if pv > 0 else 0
                     prev = items.get(meta["name"])
                     items[meta["name"]] = {"name": meta["name"], "ex": ex, "qty": round(vol, 1), "units": round(units, 1),
-                                           "group": grp, "src": "poe.ninja",
+                                           "group": grp, "src": "poe.ninja", "cat": typ,
                                            "icon": ("https://web.poecdn.com" + meta["image"]) if meta.get("image", "").startswith("/") else meta.get("image"),
                                            "scout_ex": prev["ex"] if prev else None}
                     n_n += 1
                 time.sleep(0.25)
             if n_n:
                 sources.append("poe.ninja (%d exchange items)" % n_n)
+            kept = self._keep_failed_items(items, old)
+            if kept:
+                sources.append("giữ giá cũ (%d item)" % kept)
             if divine_ex is None and "Divine Orb" in items:
                 divine_ex = items["Divine Orb"]["ex"]
             if chaos_ex is None and "Chaos Orb" in items:
                 chaos_ex = items["Chaos Orb"]["ex"]
             uniq2 = {}
             try:
-                uniq2, uniques, usrc = self._collect_uniques(league, divine_ex, scout_leagues)
+                uniq2, uniques, usrc = self._collect_uniques(league, divine_ex, scout_leagues, old)
                 sources += usrc
             except Exception as e:
                 log.exception("Giá unique lỗi: %s", e)
@@ -250,6 +283,23 @@ class PriceBook:
         finally:
             self.busy = False
 
+    @staticmethod
+    def _still_good(entry, old):
+        """Time an old price was downloaded, if it is recent enough to keep, else None."""
+        t = entry.get("kept") or old.get("updated") or 0
+        return t if time.time() - t < KEEP_H * 3600 else None
+
+    def _keep_failed_items(self, items, old):
+        """A category that failed would otherwise vanish from the price list."""
+        n = 0
+        for name, it in (old.get("items") or {}).items():
+            if name not in items and (it.get("src"), it.get("cat")) in self._failed:
+                t = self._still_good(it, old)
+                if t:
+                    items[name] = dict(it, kept=t)
+                    n += 1
+        return n
+
     # ------------------------------------------------------------ uniques: bulk snapshot
     # (same idea as Exiled Exchange 2: one bulk snapshot per league for instant lookups by (name, baseType),
     #  poe.ninja = primary, poe2scout = secondary, previous league = fallback while a new league is still empty)
@@ -259,6 +309,7 @@ class PriceBook:
             try:
                 d = http_json("%s?%s" % (NINJA_STASH, urllib.parse.urlencode({"league": league, "type": typ})), timeout=45)
             except Exception as e:
+                self._failed.add(("poe.ninja", cat))
                 log.warning("poe.ninja uniques %s/%s: %s", league, typ, e)
                 continue
             core = d.get("core") or {}
@@ -280,6 +331,7 @@ class PriceBook:
             try:
                 d = http_json("%s/poe2/Leagues/%s/Uniques/ByCategory?category=%s&perPage=250" % (SCOUT, enc, cat), timeout=30)
             except Exception as e:
+                self._failed.add(("poe2scout", cat))
                 log.warning("poe2scout uniques %s/%s: %s", league, cat, e)
                 continue
             for it in d.get("Items", []):
@@ -366,8 +418,22 @@ class PriceBook:
             return ref
         return None
 
-    def _collect_uniques(self, league, divine_ex, scout_leagues):
+    def _current_base(self, r, uq):
+        """poe2scout still lists some uniques under a base that was renamed (e.g. 'Precursor Tablet' -> 'Irradiated Tablet').
+        Returns the base to file this row under, or None when the unique is already priced under its current base."""
+        now = self.unique_types.get(r["name"]) or []
+        if not now or r["base"] in now:
+            return r["base"]
+        if any("%s|%s" % (r["name"], b) in uq for b in now):
+            return None
+        return min(now, key=lambda b: b.startswith("Runemastered "))
+
+    def _collect_uniques(self, league, divine_ex, scout_leagues, old=None):
         uq, srcs = {}, []
+        try:
+            self.ensure_trade2_types()
+        except Exception as e:
+            log.warning("trade2 items: %s", e)
 
         def slot(r):
             rec = uq.setdefault("%s|%s" % (r["name"], r["base"]),
@@ -381,14 +447,28 @@ class PriceBook:
             n = 0
             for r in rows:
                 ex = self._row_ex(r, divine_ex)
-                if ex is None:
+                base = self._current_base(r, uq) if src == "poe2scout" else r["base"]
+                if ex is None or base is None:
                     continue
+                r["base"] = base
                 v = slot(r)
                 if "cur" not in v or r["qty"] > v["cur"]["qty"]:
-                    v["cur"] = {"ex": ex, "qty": r["qty"], "src": src}
+                    v["cur"] = {"ex": ex, "qty": r["qty"], "src": src, "cat": r["cat"]}
                     n += 1
             if rows:
                 srcs.append("%s uniques (%d dòng)" % (src, n))
+        n = 0
+        for key, rec in ((old or {}).get("uniq2") or {}).items():       # categories that failed keep their last prices
+            for c, ov in rec["v"].items():
+                cur = ov.get("cur") or {}
+                t = (cur.get("src"), cur.get("cat")) in self._failed and self._still_good(cur, old)
+                if t:
+                    new = uq.setdefault(key, {k: rec.get(k) for k in ("name", "base", "cat", "icon")} | {"v": {}})
+                    if "cur" not in new["v"].setdefault(c, {}):
+                        new["v"][c]["cur"] = dict(cur, kept=t)
+                        n += 1
+        if n:
+            srcs.append("giữ giá cũ (%d unique)" % n)
         ref = None
         try:
             n_good = sum(1 for rec in uq.values() for v in rec["v"].values() if v.get("cur", {}).get("qty", 0) >= MIN_QTY_OK)
@@ -402,7 +482,7 @@ class PriceBook:
                 for c, x in rr["v"].items():
                     rec["v"].setdefault(c, {})["ref"] = {"div": x["div"], "qty": x["qty"], "league": ref["league"]}
             srcs.append("giá tham khảo league cũ %s (%d unique)" % (ref["league"], len(ref["rows"])))
-        # legacy name-keyed table (loot filter, flipping): effective price of the uncorrupted (else corrupted) variant
+        # legacy name-keyed table (flipping): effective price of the uncorrupted (else corrupted) variant
         legacy = {}
         for rec in uq.values():
             v = rec["v"].get("0") or rec["v"].get("1")
@@ -564,6 +644,10 @@ class PriceBook:
             self._trade_next = time.time() + 1.0
             return out
 
+    def _use_trade2(self, d):
+        self.trade2_types, self.unique_types = _trade2_types(d), _trade2_uniques(d)
+        self.gems = [e["type"] for g in d.get("result", []) if g.get("id") == "gem" for e in g.get("entries", []) if e.get("type")]
+
     def ensure_trade2_types(self, max_age_days=7):
         """v1.3.3: official live PoE 2 base types from GGG trade2 (cached trade2_items.json, refresh every 7 days).
         Returns the set of valid 'type' names, or an empty set if neither download nor cache is available."""
@@ -575,7 +659,7 @@ class PriceBook:
         if fresh and not self.trade2_types:
             try:
                 with open(TRADE2_ITEMS_PATH, encoding="utf-8") as f:
-                    self.trade2_types = _trade2_types(json.load(f))
+                    self._use_trade2(json.load(f))
             except Exception:
                 self.trade2_types = set()
         if fresh and self.trade2_types:
@@ -589,7 +673,7 @@ class PriceBook:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False)
             os.replace(tmp, TRADE2_ITEMS_PATH)
-            self.trade2_types = types
+            self._use_trade2(d)
             log.info("Đã tải %d base type từ GGG trade2 /data/items", len(types))
             return types
         except Exception as e:
@@ -597,54 +681,11 @@ class PriceBook:
         if not self.trade2_types:
             try:
                 with open(TRADE2_ITEMS_PATH, encoding="utf-8") as f:
-                    self.trade2_types = _trade2_types(json.load(f))
+                    self._use_trade2(json.load(f))
                 log.info("Dùng cache trade2_items.json cũ (%d base type)", len(self.trade2_types))
             except Exception:
                 pass
         return self.trade2_types
-
-    def ensure_base_names(self, max_age_h=24, force=False):
-        """Valid in-game base type names (RePoE PoE2 export). v1.3.3: refreshed daily and freshness tracked,
-        because a stale cache still listed bases removed from the game (e.g. 'Armoured Cap')."""
-        try:
-            if not force and self.base_names and time.time() - os.path.getmtime(BASES_PATH) < max_age_h * 3600:
-                self.repoe_fresh = True
-                return self.base_names
-        except OSError:
-            pass
-        try:
-            d = http_json(REPOE_BASES, timeout=60)
-            names = sorted({v["name"] for v in d.values() if v.get("release_state") == "released" and v.get("name")})
-            with open(BASES_PATH, "w", encoding="utf-8") as f:
-                json.dump(names, f)
-            self.base_names = set(names)
-            self.repoe_fresh = True
-            log.info("Đã tải %d base type hợp lệ từ RePoE", len(names))
-        except Exception as e:
-            try:
-                self.repoe_fresh = bool(self.base_names) and time.time() - os.path.getmtime(BASES_PATH) < max_age_h * 3600
-            except OSError:
-                self.repoe_fresh = False
-            log.warning("Không tải được base names RePoE: %s (dùng cache cũ: %d, còn mới: %s)", e, len(self.base_names), self.repoe_fresh)
-        return self.base_names
-
-    def filter_base_sets(self):
-        """(valid_dynamic, base_known) for filter generation.
-        valid_dynamic: exact GGG trade2 'type' names; dynamic BaseType rules may only use these.
-        base_known: trade2 types + fresh RePoE names (RePoE also knows Gold, keys, lineage gems, unique-only bases
-        that trade2 does not list) -- used to sanitize the copied base filter. None if RePoE is stale/unavailable
-        (then the base filter copy is left untouched rather than risk dropping valid names)."""
-        t2 = self.ensure_trade2_types()
-        rep = self.ensure_base_names(force=True)  # always re-download: a cached copy can predate a patch that removed bases
-        valid = set(t2) if t2 else set(rep)
-        if not t2:
-            log.warning("Filter: không có danh sách trade2 items — kiểm tra BaseType bằng RePoE (%d tên)", len(rep))
-        known = None
-        if rep and self.repoe_fresh:
-            known = set(t2) | set(rep)
-        elif not t2 and rep:
-            known = set(rep)
-        return valid, known
 
     # ------------------------------------------------------------ lookup
     def fmt(self, ex):
@@ -691,7 +732,7 @@ class PriceBook:
                 if q and q not in v["name"].lower():
                     continue
                 rows.append({"name": v["name"], "ex": v["ex"], "qty": v.get("units", v["qty"]), "group": GROUP_LABEL.get(v["group"], v["group"]),
-                             "src": v["src"], "icon": v.get("icon")})
+                             "src": v["src"], "icon": v.get("icon"), "kept": v.get("kept")})
             if not group or group == "unique":
                 div = self.data.get("divine_ex")
                 for rec in (self.data.get("uniq2") or {}).values():
@@ -704,7 +745,7 @@ class PriceBook:
                         tag = {"ok": "", "ref": " · tham khảo league cũ", "low": " · ít listing"}[e["conf"]]
                         rows.append({"name": "%s (%s)%s" % (rec["name"], rec["base"], " [Corrupted]" if c == "1" else ""),
                                      "ex": e["ex"], "qty": e["qty"], "group": "Unique " + rec["cat"],
-                                     "src": e["src"] + tag, "icon": rec.get("icon")})
+                                     "src": e["src"] + tag, "icon": rec.get("icon"), "kept": (e["cur"] or {}).get("kept") if e["conf"] != "ref" else None})
         rows.sort(key=lambda r: -r["ex"])
         for r in rows:
             r["fmt"] = self.fmt(r["ex"])

@@ -138,19 +138,26 @@ class Flipper:
 
     # ------------------------------------------------------------------ snapshots
     def _cache_path(self, league, hid):
-        return os.path.join(CX_DIR, "%s_%d.json" % (_slug(league), hid))
+        return os.path.join(CX_DIR, "%s_%d.json.gz" % (_slug(league), hid))
 
     def _load_hour(self, league, hid, now):
         complete = hid + 3600 <= now
         p = self._cache_path(league, hid)
         if league == self.snaps_league and hid in self.snaps:
             return self.snaps[hid]
-        if complete and os.path.isfile(p):
-            try:
-                with open(p, encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception:
-                pass
+        if complete:
+            for path, opener in ((p, gzip.open), (p[:-3], open)):       # plain .json: written before v1.5.0
+                try:
+                    with opener(path, "rt", encoding="utf-8") as f:
+                        snap = json.load(f)
+                except (OSError, ValueError, EOFError):
+                    continue
+                if path != p:
+                    age = os.path.getmtime(path)
+                    self._save_hour(p, snap)
+                    os.utime(p, (age, age))
+                    os.remove(path)
+                return snap
         try:
             d = _get("%s/%d" % (CX, hid))
         except urllib.error.HTTPError as e:
@@ -163,14 +170,18 @@ class Flipper:
         snap = {"id": hid, "next": d.get("next_change_id"), "complete": complete, "markets": mk, "fetched": now,
                 "leagues": sorted({m.get("league") for m in d.get("markets", [])})}
         if complete:
-            tmp = p + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(snap, f, ensure_ascii=False)
-            os.replace(tmp, p)
+            self._save_hour(p, snap)
         return snap
 
+    @staticmethod
+    def _save_hour(path, snap):
+        tmp = path + ".tmp"
+        with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=5) as f:
+            json.dump(snap, f, ensure_ascii=False)
+        os.replace(tmp, path)
+
     def _prune_cache(self):
-        """Hour files are ~2.6 MB each: drop those older than the history in use (at least 72 h)."""
+        """Drop hour files older than the history in use (at least 72 h)."""
         limit = time.time() - max(72, int(self.cfg()["history_h"]) + 1) * 3600
         for n in os.listdir(CX_DIR):
             p = os.path.join(CX_DIR, n)

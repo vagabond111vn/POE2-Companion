@@ -1,10 +1,9 @@
 """Background data auto-update for PoE2 Companion.
 
  * League auto-detect (GGG trade2 /data/leagues + poe.ninja) at startup and every league_check_interval_h (6h).
-   When league is "auto" prices/filter follow the newest temporary league; an explicit league that has ended is
+   When league is "auto" prices follow the newest temporary league; an explicit league that has ended is
    switched back to "auto" (config league_auto_switch).
- * Prices are refreshed by the scheduler every price_interval_min (30 min); the loot filter is regenerated only when prices
-   moved meaningfully (tier crossings / league / Divine rate) or when filter_interval_min elapsed.
+ * Prices are refreshed by the scheduler every price_interval_min (30 min).
  * Gold fees (Currency Exchange) are re-read from poe2db every gold_fees_interval_h (24h) into user/cache/gold_fees.json
    (data/gold_fees.json stays untouched, so code updates never conflict); a failed fetch keeps the existing data.
 """
@@ -44,7 +43,6 @@ class DataSync:
         self.started = time.time()
         st = self.store.state.setdefault("datasync", {})
         self.st = st
-        self.snap = None            # price snapshot at the last filter generation
         self.last_league_try = 0
         self.last_fees_try = 0
 
@@ -85,11 +83,11 @@ class DataSync:
         return True
 
     def run_all(self):
-        """Manual 'sync now' button: league + gold fees + prices (+filter)."""
+        """Manual 'sync now' button: league + gold fees + prices."""
         self.last_league_try = time.time()
         self._spawn("league", self.check_league)
         self._spawn("fees", self.refresh_gold_fees)
-        self.app.refresh_prices(True)
+        self.app.refresh_prices()
 
     # ------------------------------------------------------------------ league
     def check_league(self):
@@ -120,10 +118,10 @@ class DataSync:
         prices.detected_league = cur
         if prev and prev != cur:
             info["previous"], info["changed_at"] = prev, time.time()
-            log.info("🆕 League mới phát hiện: %s (trước đó %s) → cập nhật giá + filter", cur, prev)
-            self.app.notify("League mới: %s" % cur, "Đang tải giá và tạo lại loot filter cho league mới.")
+            log.info("🆕 League mới phát hiện: %s (trước đó %s) → cập nhật giá", cur, prev)
+            self.app.notify("League mới: %s" % cur, "Đang tải giá cho league mới.")
             if (self.cfg("league") or "auto").lower() == "auto":
-                self.app.refresh_prices(True)
+                self.app.refresh_prices()
         # an explicit league that no longer exists (ended) → follow the new one
         want = (self.cfg("league") or "auto").strip()
         known = {*trade, *ninja}
@@ -131,7 +129,7 @@ class DataSync:
             log.warning("League '%s' đã kết thúc / không còn trong danh sách → chuyển league về 'auto' (%s)", want, cur)
             self.store.update_config({"league": "auto"})
             self.app.notify("League đã kết thúc", "'%s' không còn → tự chuyển sang %s." % (want, cur))
-            self.app.refresh_prices(True)
+            self.app.refresh_prices()
         self._persist()
         log.info("League hiện tại: %s (nguồn %s)", cur, info["source"])
         return cur
@@ -163,45 +161,6 @@ class DataSync:
             log.warning("Cập nhật gold fee lỗi (giữ dữ liệu cũ): %s", e)
         self._persist()
 
-    # ------------------------------------------------------------------ filter regeneration policy
-    def _tier(self, ex, d):
-        th = self.cfg("thresholds") or {}
-        div = (d or 0) * float(th.get("divine_tier_div", 1.0)) if d else 1e18
-        return 3 if ex >= div else 2 if ex >= float(th.get("high_ex", 25)) else 1 if ex >= float(th.get("mid_ex", 4)) else 0
-
-    def take_snapshot(self):
-        p = self.app.prices.data
-        d = p.get("divine_ex")
-        self.snap = {"league": p.get("league"), "divine": d,
-                     "tiers": {k: self._tier(v["ex"], d) for k, v in (p.get("items") or {}).items() if v.get("ex") is not None}}
-
-    def filter_needed(self, f_age_min):
-        """(bool, reason) — should the loot filter be regenerated after a price refresh?"""
-        p = self.app.prices.data
-        s = self.snap
-        if not s:
-            return True, "lần đầu"
-        if p.get("league") != s["league"]:
-            return True, "league đổi"
-        d0, d1 = s.get("divine"), p.get("divine_ex")
-        if d0 and d1 and abs(d1 - d0) / d0 >= 0.10:
-            return True, "Divine đổi %.0f%%" % (100 * (d1 - d0) / d0)
-        cross = new = 0
-        for k, v in (p.get("items") or {}).items():
-            if v.get("ex") is None:
-                continue
-            t = self._tier(v["ex"], d1)
-            if k in s["tiers"]:
-                cross += (t != s["tiers"][k])
-            elif t >= 1:
-                new += 1
-        tiered = max(1, sum(1 for t in s["tiers"].values() if t >= 1))
-        if cross + new >= max(2, int(0.03 * tiered)):
-            return True, "%d item đổi tier" % (cross + new)
-        if f_age_min >= float(self.cfg("filter_interval_min", 90)):
-            return True, "định kỳ"
-        return False, "giá chưa đổi đáng kể (%d item đổi tier)" % cross
-
     # ------------------------------------------------------------------ status
     def _persist(self):
         try:
@@ -211,14 +170,12 @@ class DataSync:
 
     def status(self):
         p = self.app.prices.data
-        fs = self.app.filter_status or {}
         lg = self.st.get("league", {})
         gf = self.st.get("gold_fees", {})
         return {"league": {"current": lg.get("current"), "previous": lg.get("previous"), "checked": lg.get("checked"),
-                           "changed_at": lg.get("changed_at"), "source": lg.get("source"), "error": lg.get("error"),
+                           "changed_at": lg.get("changed_at"), "all": lg.get("all") or [], "source": lg.get("source"), "error": lg.get("error"),
                            "using": p.get("league"), "wanted": p.get("wanted_league")},
                 "prices": {"updated": p.get("updated"), "interval_min": self.cfg("price_interval_min", 30)},
-                "filter": {"time": fs.get("time"), "ok": fs.get("ok"), "reason": fs.get("reason"), "rules": fs.get("rules")},
                 "gold_fees": {"updated": gf.get("updated"), "count": gf.get("count"), "error": gf.get("error"), "changed": gf.get("changed"),
                               "interval_h": self.cfg("gold_fees_interval_h", 24)},
                 "busy": sorted(self.busy)}
