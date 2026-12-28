@@ -1,5 +1,5 @@
 {
- "version": "1.1 (12/2026) — Acts 1-4 + layout/boss_tell/trick theo Campaign Codex (Mobalytics) & checklist speedrun; Acts 5-6 chưa có dữ liệu",
+ "version": "1.2 (12/2026) — Acts 1-4 + layout/boss_tell/trick theo Campaign Codex (Mobalytics) & checklist speedrun; Acts 5-6 chỉ có tên zone",
  "acts": [
   {
    "act": "Act 1",
@@ -862,14 +862,146 @@
   {
    "act": "Act 5",
    "region": "Oriath (1.0)",
-   "town": "",
-   "zones": []
+   "town": "The Hideaway",
+   "zones": [
+    {
+     "name": "The Hideaway",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Oriath Harbour",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Slums of Theopolis",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "The Cisterns",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Den of Pleasure",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Plaza of Patrons",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "The Grand Arena",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Eternal Pantheon",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "The Hallowed Tombs",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Blighted Crypt",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Gardens of Cecilia",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Fallen Estates",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Estate of the High Templar",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "The Undercroft",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Cradle of the Nine",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "The Procession Hall",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Noble Terraces",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Square of the Saviour",
+     "rewards": [],
+     "tips": []
+    }
+   ]
   },
   {
    "act": "Act 6",
    "region": "Oriath (1.0)",
-   "town": "",
-   "zones": []
+   "town": "All That Remains",
+   "zones": [
+    {
+     "name": "All That Remains",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Corrupted Expanse",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Asala's Dream",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Doryani's Dream",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Tavakai's Dream",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Oriana's Dream",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Domain of the Beast",
+     "rewards": [],
+     "tips": []
+    },
+    {
+     "name": "Nexus of Nightmare",
+     "rewards": [],
+     "tips": []
+    }
+   ]
   }
  ],
  "hideout_checklist": [
@@ -877,13 +1009,13 @@
   "Kiểm tra mod Waystone (Ctrl+C lên Waystone để app cảnh báo mod nguy hiểm)",
   "Đặt Precursor Tablet vào Tower đã clear (ảnh hưởng các map trong bán kính)",
   "Chọn node Atlas có Boss / Breach / Expedition / Ritual / Delirium theo chiến lược farm",
-  "Stash & bán đồ; cập nhật giá + filter (Ctrl+Alt+R) nếu đã > 1 giờ",
+  "Stash & bán đồ; cập nhật giá (Ctrl+Alt+R) nếu đã > 1 giờ",
   "Đủ Waystone dự trữ & currency để roll map (Alch/Exalt/Vaal)?"
  ],
  "map_tips": [
   "Đọc lại mod map trước khi đánh boss",
   "Mở Ritual/Breach/Expedition nếu có trên node",
-  "Nhặt Waystone; ưu tiên tier cao (filter đã highlight T15+)"
+  "Nhặt Waystone; ưu tiên tier cao (T15+)"
  ],
  "general_tricks": [
   "Bấm Esc để bỏ qua thoại; click NPC rồi Esc → Respawn at Checkpoint để bỏ qua bài hát hoặc animation (Una, Lachlann...).",
