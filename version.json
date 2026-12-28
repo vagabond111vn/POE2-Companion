@@ -1,6 +1,6 @@
 {
-  "version": "1.4.6",
-  "released_at": "2026-12-23",
+  "version": "1.6.1",
+  "released_at": "2026-12-28",
   "min_python": "3.10",
-  "notes": "App tự cập nhật trên mọi máy (mặc định bật): tải bản mới, chạy test trong thư mục tạm, backup, cài rồi tự mở lại. Game đang mở thì hoãn; bản mới lỗi thì giữ bản cũ. Tắt được trong Dashboard → Cập nhật ứng dụng."
+  "notes": "Gọn lại: bỏ Loot Filter, Build Profile và Soi đồ. Giá Runeshape giờ nằm ngay trong app: mở bảng là hiện giá, không còn app phụ, không cần căn khung, dùng chung giá đã tải. Skill/Support gem có giá rao từ trang trade của GGG."
 }
