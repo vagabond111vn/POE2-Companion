@@ -3,7 +3,7 @@
  * League auto-detect (GGG trade2 /data/leagues + poe.ninja) at startup and every league_check_interval_h (6h).
    When league is "auto" prices follow the newest temporary league; an explicit league that has ended is
    switched back to "auto" (config league_auto_switch).
- * Prices are refreshed by the scheduler every price_interval_min (30 min).
+ * Prices are refreshed by the scheduler every price_interval_min (60 min) and at startup.
  * Gold fees (Currency Exchange) are re-read from poe2db every gold_fees_interval_h (24h) into user/cache/gold_fees.json
    (data/gold_fees.json stays untouched, so code updates never conflict); a failed fetch keeps the existing data.
 """
@@ -175,7 +175,7 @@ class DataSync:
         return {"league": {"current": lg.get("current"), "previous": lg.get("previous"), "checked": lg.get("checked"),
                            "changed_at": lg.get("changed_at"), "all": lg.get("all") or [], "source": lg.get("source"), "error": lg.get("error"),
                            "using": p.get("league"), "wanted": p.get("wanted_league")},
-                "prices": {"updated": p.get("updated"), "interval_min": self.cfg("price_interval_min", 30)},
+                "prices": {"updated": p.get("updated"), "interval_min": self.cfg("price_interval_min", 60)},
                 "gold_fees": {"updated": gf.get("updated"), "count": gf.get("count"), "error": gf.get("error"), "changed": gf.get("changed"),
                               "interval_h": self.cfg("gold_fees_interval_h", 24)},
                 "busy": sorted(self.busy)}

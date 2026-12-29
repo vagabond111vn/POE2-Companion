@@ -133,8 +133,8 @@ td img{width:22px;height:22px;vertical-align:middle;margin-right:6px}
   <div class="kv" style="grid-template-columns:240px 1fr">
    <div>League</div><div><input id="sLeague" size="30" list="lgNames"><datalist id="lgNames"></datalist> <small>"auto" = league mới nhất trên poe.ninja (tự fallback nếu chưa có giá)</small></div>
    <div>Client.txt</div><div><input id="sClient" size="70"> <small>trống = tự dò</small></div>
-   <div>Hiện giá Runeshape trong game</div><div><input type="checkbox" id="sExp"></div>
-   <div>Cập nhật giá mỗi</div><div><input id="pInt" type="number" min="10" max="1440" style="width:70px"> phút</div>
+   <div>Hiện giá Runeshape trong game</div><div><input type="checkbox" id="sExp"> &nbsp; cỡ chữ <input id="sTxt" type="number" min="50" max="150" step="10" style="width:70px"> %</div>
+   <div>Cập nhật giá mỗi</div><div><input id="pInt" type="number" min="10" max="1440" style="width:70px"> phút <small>(và mỗi lần mở app; giá gem tối đa mỗi giờ 1 lần)</small></div>
    <div>Hotkeys <small>(áp dụng ngay khi lưu)</small></div><div>Về Hideout <input id="hkH" size="6"> · Guide <input id="hkG" size="12"> Refresh <input id="hkR" size="12"></div>
    <div>Mod Waystone cần tránh (mỗi dòng 1 cụm, # = số)</div><div><textarea id="sAvoid" style="min-height:120px"></textarea></div>
   </div>
@@ -190,11 +190,12 @@ async function load(){
  <div>Phiên map</div><div>${s.session.count} map${s.session.avg?' · trung bình '+mmss(s.session.avg)+'/map':''}</div>
  <div>Zone HUD</div><div>${s.guide_visible?'<span class=ok>Hiện</span>':'Ẩn'}</div>`;
  const hk=s.hotkeys;$('hk').innerHTML=`<div>Về Hideout</div><div><b>${hk.hideout||'F5'}</b> (chỉ khi PoE 2 focus)</div><div>Bật/tắt Zone HUD</div><div><b>${hk.guide}</b></div><div>Cập nhật giá</div><div><b>${hk.refresh}</b></div>`+(s.hotkeys_failed.length?`<div class=bad>Không dùng được</div><div class=bad>${esc(s.hotkeys_failed.join(', '))} — app khác đang giữ phím này. Tắt app đó hoặc đổi phím ở Cài đặt.</div>`:'');
- $('rune').innerHTML=runeHtml(s.runeshape);
+ const gl=$('gemList'),gOpen=gl&&gl.open,gTop=gl?gl.querySelector('.scroll').scrollTop:0;$('rune').innerHTML=runeHtml(s.runeshape);if(gOpen){$('gemList').open=true;$('gemList').querySelector('.scroll').scrollTop=gTop}
  const lg=$('logs'),atEnd=lg.scrollHeight-lg.scrollTop-lg.clientHeight<30;lg.textContent=s.logs.join('\n');if(atEnd)lg.scrollTop=1e9;
 }
 function runeHtml(e){const st={off:'<span class=mut>Đang tắt (bật ở Cài đặt)</span>',waiting:'<span class=ok>Sẵn sàng</span> · mở bảng Runeshape Combinations trong game là giá tự hiện',open:'<span class=ok>Đang hiện giá trong game</span>',unsupported:'Chỉ chạy trên Windows'}[e.state]||'';
- return `<div>${st}</div>`+(e.error?`<div class=bad>${esc(e.error)}</div>`:'')+((e.rows||[]).length?`<p style="margin:10px 0 4px"><small>Bảng đọc được gần nhất</small></p><table>${e.rows.map(r=>`<tr><td>${esc(r.text)}</td><td>${r.ex?'<b>'+esc(r.label)+'</b>':'<span class=mut>'+esc(r.label)+'</span>'}${r.url?` <a href="${esc(r.url)}" target="_blank" style="color:var(--blue)">trade</a>`:''}</td></tr>`).join('')}</table>`:'')}
+ return `<div>${st}</div>`+(e.error?`<div class=bad>${esc(e.error)}</div>`:'')+((e.rows||[]).length?`<p style="margin:10px 0 4px"><small>Bảng đọc được gần nhất</small></p><table>${e.rows.map(r=>`<tr><td>${esc(r.text)}</td><td>${r.ex?'<b>'+esc(r.label)+'</b>':'<span class=mut>'+esc(r.label)+'</span>'}${r.url?` <a href="${esc(r.url)}" target="_blank" style="color:var(--blue)">trade</a>`:''}</td></tr>`).join('')}</table>`:'')+gemHtml(e.gems||[])}
+function gemHtml(g){const have=g.filter(x=>x.t);return !g.length?'':`<details id="gemList" style="margin-top:10px"><summary>Giá rao skill / support gem: có ${have.length}/${g.length}${have.length?' · cũ nhất '+ago(Math.min(...have.map(x=>x.t))):''}</summary><div class="scroll" style="max-height:320px"><table>${g.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.ex?'<b>'+esc(x.label)+'</b>':'<span class=mut>'+esc(x.label)+'</span>'}${x.url?` <a href="${esc(x.url)}" target="_blank" style="color:var(--blue)">trade</a>`:''}</td><td><small>${x.t?ago(x.t):''}</small></td></tr>`).join('')}</table></div></details>`}
 // ---- prices
 let pt;function loadPrices(){clearTimeout(pt);pt=setTimeout(async()=>{const r=await get('/api/prices?q='+encodeURIComponent($('pq').value)+'&group='+$('pg').value);const s=r.summary;
  $('pSum').textContent=`${s.league} · ${s.n_items}+${s.n_uniques} giá (${s.n_unique_live_league||0} unique có dữ liệu league này${s.unique_ref_league?' · tham khảo '+s.unique_ref_league:''}) · 1 Div = ${s.divine_ex?s.divine_ex.toFixed(1):'?'} Ex · ${ago(s.updated)}${s.busy?' · đang cập nhật…':''}`;$('pWarn').textContent=s.warning||'';
@@ -281,9 +282,9 @@ async function loadGuide(){const r=await get('/api/guide');GUIDE=r;const z=r.zon
 async function togg(id){await post('/api/guide/toggle',{id});loadGuide()}
 async function simZone(){let l=$('simLine').value.trim();if(!l)return;if(!l.includes('] '))l='2026/12/12 00:00:00 1 abc [INFO Client 1] : '+l;await post('/api/zone/simulate',{line:l});loadGuide();load()}
 // ---- settings
-async function loadSettings(){const c=(await get('/api/config')).config;$('sLeague').value=c.league;$('sClient').value=c.client_txt;$('sExp').checked=c.runeshape_overlay;$('pInt').value=c.price_interval_min;$('hkH').value=c.hotkeys.hideout||'F5';
+async function loadSettings(){const c=(await get('/api/config')).config;$('sLeague').value=c.league;$('sClient').value=c.client_txt;$('sExp').checked=c.runeshape_overlay;$('pInt').value=c.price_interval_min;$('sTxt').value=c.runeshape_text_pct;$('hkH').value=c.hotkeys.hideout||'F5';
  $('hkG').value=c.hotkeys.guide;$('hkR').value=c.hotkeys.refresh;$('sAvoid').value=c.waystone_avoid.join('\n')}
-async function saveSettings(){await post('/api/config',{league:$('sLeague').value||'auto',client_txt:$('sClient').value,runeshape_overlay:$('sExp').checked,price_interval_min:+$('pInt').value,
+async function saveSettings(){await post('/api/config',{league:$('sLeague').value||'auto',client_txt:$('sClient').value,runeshape_overlay:$('sExp').checked,price_interval_min:+$('pInt').value,runeshape_text_pct:+$('sTxt').value,
  hotkeys:{hideout:($('hkH').value||'F5'),guide:$('hkG').value,refresh:$('hkR').value},waystone_avoid:$('sAvoid').value.split('\n').map(x=>x.trim()).filter(Boolean)});toast('Đã lưu')}
 load();setInterval(()=>{if(!document.hidden&&$('home').classList.contains('on'))load()},4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('home').classList.contains('on'))load()});

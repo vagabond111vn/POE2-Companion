@@ -95,7 +95,7 @@ def start_server(app, port):
             try:
                 b = self._body()
                 if u.path == "/api/config":
-                    allowed = {"league", "client_txt", "price_interval_min", "runeshape_overlay", "waystone_avoid", "hotkeys", "guide_width",
+                    allowed = {"league", "client_txt", "price_interval_min", "runeshape_overlay", "runeshape_text_pct", "waystone_avoid", "hotkeys", "guide_width",
                                "flip", "flip_league", "flip_watchlist", "unique_ref_league"}
                     patch = {k: v for k, v in b.items() if k in allowed}
                     if "runeshape_overlay" in patch:

@@ -21,7 +21,7 @@ class RuneshapeLabels:
             self.win.destroy()
             self.win = None
 
-    def show(self, rows, place):
+    def show(self, rows, place, text_pct=100):
         x, y, h = place
         if not self.win:
             self.win = w = tk.Toplevel(self.root)
@@ -35,12 +35,12 @@ class RuneshapeLabels:
         w = self.win
         for c in w.winfo_children():
             c.destroy()
-        size = -max(13, round(h * 0.0145))      # negative = pixels
+        px = max(16, round(h * 0.024 * text_pct / 100))       # rows are 0.05 h apart
         for r in rows:
             top = r["best"]
-            tk.Label(w, text="★ " + r["label"] if top else r["label"], fg=BG if top else FG if r["ex"] else MUTED, bg=GOLD if top else BG, padx=6, pady=1,
-                     font=(FONT, size, "bold" if r["ex"] else "normal")).place(x=0, y=round(r["y"]), anchor="w")
-        w.geometry("%dx%d+%d+%d" % (round(h * 0.2), round(h * 0.7), x, y))
+            tk.Label(w, text="★ " + r["label"] if top else r["label"], fg=BG if top else FG if r["ex"] else MUTED, bg=GOLD if top else BG, padx=8, pady=0,
+                     font=(FONT, -px, "bold") if r["ex"] else (FONT, -round(px * 0.75))).place(x=0, y=round(r["y"]), anchor="w")
+        w.geometry("%dx%d+%d+%d" % (px * 14, round(h * 0.7), x, y))
         make_overlay_window(w, click_through=True)
 
 

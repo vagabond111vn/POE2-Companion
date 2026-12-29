@@ -1,15 +1,24 @@
 """Asking prices of cut skill / support gems from GGG's trade site: no price site lists them.
 
-Only gems that showed up in a Runeshape list are looked up, one after the other (GGG limits the number of requests), and
-remembered for a few hours. These are prices sellers ask for, not prices somebody paid.
+The gems a Runeshape list can offer are looked up when the app starts and then every hour, slowly one after the other (GGG
+limits the number of requests, and the player wants to use the trade site too). These are prices sellers ask for, not prices
+somebody paid.
 """
 import json, os, re, statistics, threading, time, urllib.parse
 from common import CACHE_DIR, log
 
 PATH = os.path.join(CACHE_DIR, "gem_prices.json")
 WEB = "https://www.pathofexile.com/trade2/search/poe2/"
-KEEP_S = 4 * 3600
-RETRY_S, TRIES = 20, 6
+PACE_S = 12                 # two requests per gem: about 50 gems in 10 to 15 minutes
+FRESH_S = 600               # a restart does not repeat what is younger than this
+IDLE_S = 20
+RETRY_S, TRIES = 30, 4
+# Every gem seen in the lists so far. Skills are offered both with and without "Level 20". New ones are added when met in the game.
+SKILLS = ("Animus Exchange", "Animus Splinters", "Bitter Dead", "Conductive Runes", "Detonate Living", "Eternal March", "Explosive Transmutation",
+          "Fragments Of The Past", "Frostflame Nova", "Grim Pillars", "Hollow Shell", "Leylines", "Powered by Verisium", "Rain of Blades",
+          "Remnants of Kalguur", "Repulsion", "Runic Reprieve", "Skyfall", "Triskelion Cascade", "Verisium Manifestations", "Voltaic Barrier",
+          "Wardbound Minions")
+SUPPORTS = ("Concussive Runes", "Fist Of Kalguur", "Healing Runes", "Runeforged Blades", "Runic Extraction", "Runic Infusion", "Scouring Flame")
 CURRENCY = {"exalted": "Exalted Orb", "divine": "Divine Orb", "chaos": "Chaos Orb", "annul": "Orb of Annulment", "regal": "Regal Orb",
             "alch": "Orb of Alchemy", "vaal": "Vaal Orb", "mirror": "Mirror of Kalandra", "aug": "Orb of Augmentation",
             "transmute": "Orb of Transmutation", "chance": "Orb of Chance"}
@@ -33,11 +42,13 @@ def gem_level(item):
 
 
 class GemPrices:
+    """Keeps the prices of all listed gems up to date in the background. Opening the in-game list only reads them."""
+
     def __init__(self, prices):
         self.prices = prices
         self.version = 0            # goes up when a price arrives
-        self._todo, self._failed = [], {}
-        self._wake, self._stop, self._thread = threading.Event(), threading.Event(), None
+        self._tried, self._stop, self._thread = {}, threading.Event(), None
+        self._lock = threading.Lock()
         try:
             with open(PATH, encoding="utf-8") as f:
                 self.data = json.load(f)
@@ -47,49 +58,72 @@ class GemPrices:
     def _key(self, name, level):
         return "%s|%s|%s" % (self.prices.data.get("league"), name, level or "")
 
+    def known(self):
+        """[(name, level)]: the built-in list + gems met in the game that are not on it."""
+        spelling = {n.lower(): n for n in getattr(self.prices, "gems", None) or ()}
+        with self._lock:
+            met = [k.split("|")[1:] for k in self.data]
+        out = [(n, lv) for n in SKILLS for lv in (None, 20)] + [(n, None) for n in SUPPORTS] + [(n, int(lv) if lv else None) for n, lv in met]
+        return list(dict.fromkeys((spelling.get(n.lower(), n), lv) for n, lv in out))
+
     def get(self, name, level=None):
-        """{"ex", "n", "url", "t"} (ex None = nobody sells one), "wait" while it is looked up, or "error"."""
-        k, now = self._key(name, level), time.time()
-        have = self.data.get(k)
-        if have and now - have["t"] < KEEP_S:
-            return have
-        if now - self._failed.get(k, 0) < 600:
-            return have or "error"
-        job = (k, name, level)
-        if job not in self._todo:
-            self._todo.append(job)
-            if not self._thread:
-                self._thread = threading.Thread(target=self._run, daemon=True, name="GemPrices")
-                self._thread.start()
-            self._wake.set()
-        return have or "wait"
+        """{"ex", "n", "url", "t"} (ex None = nobody sells one) or None = no price yet. Never asks the trade site."""
+        k = self._key(name, level)
+        with self._lock:
+            have = self.data.get(k)
+            if not have:            # a gem that is not on the list: from now on it is
+                self.data[k] = {"t": 0, "ex": None, "n": 0, "url": None}
+        return have if have and have["t"] else None
+
+    def rows(self):
+        """All gems with their price for the dashboard, dearest first."""
+        out = [{"name": n + (" (Level %d)" % lv if lv else ""), **(self.data.get(self._key(n, lv)) or {"t": 0, "ex": None, "n": 0, "url": None})}
+               for n, lv in self.known()]
+        return sorted(out, key=lambda r: (-(r["ex"] or 0), r["name"]))
+
+    def due(self, every_s, start):
+        """The gem that has waited longest for a new price, or None. A restart refreshes what is older than FRESH_S."""
+        now, best = time.time(), None
+        for name, level in self.known():
+            k = self._key(name, level)
+            t = (self.data.get(k) or {"t": 0})["t"]
+            if t < max(now - every_s, start - FRESH_S) and now - self._tried.get(k, 0) > 600 and (not best or t < best[0]):
+                best = (t, k, name, level)
+        return best and best[1:]
+
+    def start(self, every_s):
+        """every_s() -> seconds between two updates of the same gem, or None while the feature is off."""
+        self._thread = threading.Thread(target=self._run, args=(every_s,), daemon=True, name="GemPrices")
+        self._thread.start()
 
     def stop(self):
         self._stop.set()
-        self._wake.set()
 
-    def _run(self):
+    def _run(self, every_s):
+        start, done, fails = time.time(), 0, 0
         while not self._stop.is_set():
-            if not self._todo:
-                self._wake.wait()
-                self._wake.clear()
+            every = every_s()
+            job = self.due(every, start) if every and self.prices.data.get("league") else None
+            if not job:
+                if done:
+                    log.info("Giá gem Runeshape: đã cập nhật %d gem", done)
+                    done = 0
+                self._stop.wait(IDLE_S)
                 continue
-            k, name, level = job = self._todo[0]
-            for left in range(TRIES - 1, -1, -1):
-                try:
-                    self.data[k] = self.search(name, level)
-                    self._save()
-                    log.info("Giá gem %s%s: %s", name, " (Level %d)" % level if level else "",
-                             "%.1f Ex, %d người rao" % (self.data[k]["ex"], self.data[k]["n"]) if self.data[k]["ex"] else "chưa ai rao")
-                    break
-                except Exception as e:      # mostly GGG's rate limit
-                    if not left:
-                        self._failed[k] = time.time()
-                        log.warning("Giá gem %s: %s", name, e)
-                    elif self._stop.wait(max(RETRY_S, self.prices.live_blocked_for())):
-                        return
-            self._todo.remove(job)
-            self.version += 1
+            k, name, level = job
+            try:
+                r = self.search(name, level)
+                with self._lock:
+                    self.data[k] = r
+                self._save()
+                self.version += 1
+                done, fails, pause = done + 1, 0, PACE_S
+            except Exception as e:      # mostly GGG's rate limit
+                fails, pause = fails + 1, max(RETRY_S, self.prices.live_blocked_for())
+                if fails >= TRIES:      # leave this one for later
+                    self._tried[k], fails = time.time(), 0
+                    log.warning("Giá gem %s: %s", name, e)
+            self._stop.wait(pause)
 
     def search(self, name, level):
         league = self.prices.data.get("league")
@@ -126,8 +160,8 @@ class GemPrices:
             return None
 
     def _save(self):
-        old = time.time() - 7 * 86400
-        self.data = {k: v for k, v in self.data.items() if v["t"] > old}
+        with self._lock:
+            text = json.dumps(self.data, ensure_ascii=False)
         with open(PATH + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(self.data, f, ensure_ascii=False)
+            f.write(text)
         os.replace(PATH + ".tmp", PATH)

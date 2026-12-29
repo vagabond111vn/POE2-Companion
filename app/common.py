@@ -12,7 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
 # ---------- logging (file + in-memory ring for the dashboard) ----------
@@ -55,8 +55,9 @@ DEFAULT_CONFIG = {
     "update_branch": "main",
     "github_token": "",               # optional fine-grained PAT (Contents: read) for a PRIVATE repo; stays in user/config.json only
     "client_txt": "",                 # "" = auto-detect
-    "price_interval_min": 30,
+    "price_interval_min": 60,
     "runeshape_overlay": True,        # prices beside the in-game "Runeshape Combinations" list
+    "runeshape_text_pct": 100,        # size of those prices
     "unique_ref_league": "auto",      # previous league used as price reference while the new league has no unique data
     "guide_visible": True,
     "guide_collapsed": False,
@@ -105,6 +106,7 @@ def _atomic_write_json(path, obj):
 # setting -> (label, min, max). An emptied number box arrives as 0, which would e.g. re-download prices every minute.
 LIMITS = {
     "price_interval_min": ("Chu kỳ giá (phút)", 10, 1440),
+    "runeshape_text_pct": ("Cỡ chữ giá Runeshape (%)", 50, 150),
     "guide_width": ("Độ rộng HUD", 240, 900), "update_check_interval_h": ("Chu kỳ kiểm tra cập nhật (giờ)", 1, 720),
     "league_check_interval_h": ("Chu kỳ kiểm tra league (giờ)", 1, 720), "gold_fees_interval_h": ("Chu kỳ Gold fee (giờ)", 1, 720),
     "flip": {"capital": ("Vốn", 0.01, 1e9), "min_units": ("Số món tối thiểu", 0, 1e9), "min_vol_ex": ("KL tối thiểu", 0, 1e9),
@@ -144,7 +146,10 @@ class Store:
         self.state = {"rewards_done": {}, "unknown_zones": []}
         try:
             with open(CONFIG_PATH, encoding="utf-8-sig") as f:
-                self.config = _deep_merge(DEFAULT_CONFIG, json.load(f))
+                saved = json.load(f)
+            self.config = _deep_merge(DEFAULT_CONFIG, saved)
+            if "runeshape_text_pct" not in saved and saved.get("price_interval_min") == 30:
+                self.config["price_interval_min"] = 60      # v1.7.0: the old default becomes the new one, once
             self._migrate()
             # v1.6.0: the overlay is built in; loot filter, build profiles and item scoring are gone
             if "runeshape_rpc" in self.config:

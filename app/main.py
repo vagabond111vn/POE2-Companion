@@ -172,6 +172,7 @@ class App:
 
     def scheduler(self):
         fails = retry_at = 0
+        first = True        # new prices at every start, unless the app was only just restarted
         while not self._stop.is_set():
             try:
                 cfg = self.store.config
@@ -179,13 +180,18 @@ class App:
                 interval = float(cfg.get("price_interval_min", 60))
                 if self.prices.data.get("warning"):
                     interval = min(interval, 10)  # waiting for a brand-new league's data -> re-check every 10 min
+                if first:
+                    interval = min(interval, 10)
                 if age_min >= interval and not self.prices.busy and time.time() >= retry_at:
                     ok = self.prices.refresh()
                     # both price sites down: wait longer each time (1, 2, 4 ... 15 min) instead of asking every minute
                     fails = 0 if ok else fails + 1
+                    first = first and not ok
                     retry_at = 0 if ok else time.time() + min(15, 2 ** (fails - 1)) * 60 - 5
                     if ok:
                         self.flipper.check_watchlist()     # items that are not on the Currency Exchange (uniques)
+                else:
+                    first = first and age_min >= interval
                 self.datasync.tick()
             except Exception as e:
                 log.exception("scheduler: %s", e)

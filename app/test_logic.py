@@ -289,18 +289,20 @@ class Runeshape(unittest.TestCase):
         self.assertEqual(find("1x Grcater Chaos Orb"), ("item", "Greater Chaos Orb", None))      # and not the plain Chaos Orb
         self.assertEqual(find("6 Kx Skill: Bitter Dcad"), ("gem", "Bitter Dead", None))          # rune pictures read as letters
         self.assertEqual(find("Support: Scouring Flame"), ("gem", "Scouring Flame", None))
+        self.assertEqual(find("Rare Unique Item")[0], "random")
+        self.assertIsNone(n.find("NTAINED NON-UNIQUE ARMOUR AND WEAPONS WILL ONLY R"))
         self.assertEqual(find("Skill Level 2O: Grim Pillars"), ("gem", "Grim Pillars", 20))
 
     def test_labels(self):
         p = types.SimpleNamespace(data={"divine_ex": 300}, lookup_item=lambda n: {"ex": {"Verisium": 0.022}.get(n) or self.PRICES[n]})
         r = runeshape.Runeshape(types.SimpleNamespace(prices=p), None)
         gem = {("Bitter Dead", 20): {"ex": 600, "n": 9, "url": "u"}, ("Grim Pillars", None): {"ex": 9000, "n": 1, "url": "u"},
-               ("Scouring Flame", None): {"ex": None, "n": 0, "url": "u"}, ("X", None): "wait"}
+               ("Scouring Flame", None): {"ex": None, "n": 0, "url": "u"}, ("X", None): None}
         r.gems = types.SimpleNamespace(get=lambda n, lv: gem[n, lv])
         row = lambda kind, name, qty=1, level=None: {"kind": kind, "name": name, "qty": qty, "level": level, "text": "", "y": 0}
         got = r.priced([row("item", "Greater Chaos Orb", 3), row("gem", "Bitter Dead", 1, 20), row("gem", "Grim Pillars"), row("gem", "Scouring Flame"),
                         row("gem", "X"), row("pile", "Verisium"), row("random", None), row("unknown", None)])
-        self.assertEqual([x["label"] for x in got], ["60 Ex", "~2.0 Div (rao)", "~30.0 Div (rao)", "chưa ai rao", "đang tra…", "0.022 Ex/cái",
+        self.assertEqual([x["label"] for x in got], ["60 Ex", "~2.0 Div", "~30.0 Div", "chưa ai rao", "chưa có giá", "0.022 Ex/cái",
                                                      "ngẫu nhiên", "chưa có giá"])
         self.assertEqual([x["best"] for x in got], [False, True] + [False] * 6)      # a single seller's 30 Div does not count
 
@@ -325,13 +327,16 @@ class Gems(unittest.TestCase):
         self.calls, self.fail, self.empty = [], 0, False
         self.g = gemprice.GemPrices(types.SimpleNamespace(data={"league": "My League"}, live_blocked_for=lambda: 0, _trade_http=self.http,
                                                           lookup_item=lambda n: {"Divine Orb": {"ex": 300}}.get(n)))
-        self.retry, gemprice.RETRY_S = gemprice.RETRY_S, 0
+        self.saved = {k: getattr(gemprice, k) for k in ("SKILLS", "SUPPORTS", "PACE_S", "RETRY_S", "IDLE_S")}
+        for k, v in {"SKILLS": ("Grim Pillars",), "SUPPORTS": ("Scouring Flame",), "PACE_S": 0, "RETRY_S": 0, "IDLE_S": 0.01}.items():
+            setattr(gemprice, k, v)
 
     def tearDown(self):
         self.g.stop()
         if self.g._thread:
             self.g._thread.join(5)       # it may still be writing the file
-        gemprice.RETRY_S = self.retry
+        for k, v in self.saved.items():
+            setattr(gemprice, k, v)
         if os.path.exists(gemprice.PATH):
             os.remove(gemprice.PATH)
 
@@ -347,29 +352,52 @@ class Gems(unittest.TestCase):
         return {"result": [offer(1, "exalted", 20), offer(90, "exalted", 20), offer(100, "exalted", 20), offer(110, "exalted", 20), offer(1, "divine", 20),
                            offer(5, "exalted", 19), offer(3, "strange", 20), None]}
 
-    def wait(self, *gem):
+    def until(self, ok):
         end = time.time() + 5
-        while self.g.get(*gem) == "wait" and time.time() < end:
+        while not ok() and time.time() < end:
             time.sleep(0.01)
-        return self.g.get(*gem)
+        self.assertTrue(ok())
 
-    def test_lookup_is_done_once_and_remembered(self):
+    def test_all_gems_are_fetched_without_opening_the_list(self):
         self.fail = 2
-        r = self.wait("Grim Pillars", 20)
+        self.g.start(lambda: 3600)
+        self.until(lambda: self.g.version == 3)
+        r = self.g.get("Grim Pillars", 20)
         self.assertEqual((r["ex"], r["n"], r["url"]), (105, 7, gemprice.WEB + "My%20League/q1"))     # bait offer, wrong level, unknown currency dropped
-        self.assertEqual(self.calls[2][1]["query"]["filters"]["misc_filters"]["filters"]["gem_level"], {"min": 20, "max": 20})
-        self.assertEqual(len(self.calls), 4)                                         # 2 refused + search + fetch
-        self.assertEqual(gemprice.GemPrices(self.g.prices).get("Grim Pillars", 20)["ex"], 105)       # also after a restart
-        self.assertEqual(self.g.version, 1)
+        self.assertEqual([c[1]["query"]["filters"]["misc_filters"]["filters"].get("gem_level") for c in self.calls if c[1]][-2:],
+                         [{"min": 20, "max": 20}, None])
+        self.assertEqual(len(self.calls), 2 + 3 * 2)                                 # 2 refused + (search + fetch) for each gem
+        time.sleep(0.1)
+        self.assertEqual(len(self.calls), 8)                                         # nothing more within the hour
+        again = gemprice.GemPrices(self.g.prices)
+        self.assertEqual(again.get("Grim Pillars", 20)["ex"], 105)                   # also after a restart
+        self.assertIsNone(again.due(3600, time.time()))
+        self.assertEqual(again.due(3600, time.time() + 700)[1:], ("Grim Pillars", None))      # old prices are renewed at the next start
+
+    def test_reading_never_asks_but_a_new_gem_joins_the_list(self):
+        self.assertIsNone(self.g.get("Bitter Dead", 20))
+        self.assertEqual(self.calls, [])
+        self.assertIn(("Bitter Dead", 20), self.g.known())
+        self.g.start(lambda: 3600)
+        self.until(lambda: self.g.get("Bitter Dead", 20))
 
     def test_nobody_sells(self):
         self.empty = True
-        self.assertIsNone(self.wait("Grim Pillars")["ex"])
+        self.g.start(lambda: 3600)
+        self.until(lambda: self.g.get("Grim Pillars"))
+        self.assertIsNone(self.g.get("Grim Pillars")["ex"])
 
     def test_gives_up_for_a_while(self):
         self.fail = 99
-        self.assertEqual(self.wait("Grim Pillars"), "error")
-        self.assertEqual(len(self.calls), gemprice.TRIES)
+        self.g.start(lambda: 3600)
+        self.until(lambda: len(self.g._tried) == 3)
+        time.sleep(0.1)
+        self.assertEqual(len(self.calls), 3 * gemprice.TRIES)
+
+    def test_off(self):
+        self.g.start(lambda: None)
+        time.sleep(0.1)
+        self.assertEqual(self.calls, [])
 
 
 class Config(unittest.TestCase):
@@ -397,6 +425,12 @@ class Config(unittest.TestCase):
             json.dump({"runeshape_rpc": False, "hotkeys": {"equip": "Ctrl+Alt+E"}}, f)
         c = common.Store().config
         self.assertEqual((c["runeshape_overlay"], "equip" in c["hotkeys"]), (False, False))
+
+    def test_old_price_interval_changes_once(self):
+        for saved, now in (({"price_interval_min": 30}, 60), ({"price_interval_min": 20}, 20), ({"price_interval_min": 30, "runeshape_text_pct": 100}, 30)):
+            with open(common.CONFIG_PATH, "w", encoding="utf-8") as f:
+                json.dump(saved, f)
+            self.assertEqual(common.Store().config["price_interval_min"], now)
         os.remove(common.CONFIG_PATH)
 
     def test_bom_is_accepted(self):
@@ -456,7 +490,7 @@ class Settings(unittest.TestCase):
             code, r = self.post("/api/config", body)
             self.assertEqual((code, r["ok"]), (400, False))
         self.assertEqual(self.app.store.config["hotkeys"]["guide"], "Ctrl+Alt+Z")
-        self.assertEqual(self.app.store.config["price_interval_min"], 30)
+        self.assertEqual(self.app.store.config["price_interval_min"], 60)
 
     def test_hotkeys_apply_at_once(self):
         self.assertEqual(self.post("/api/config", {"hotkeys": {"refresh": "F6"}})[0], 200)

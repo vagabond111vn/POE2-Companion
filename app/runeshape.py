@@ -2,7 +2,7 @@
 
 Every 0.4 s while PoE 2 is in front: take a picture of the place where the list opens -> if the parchment rows are there,
 read them with the OCR built into Windows -> look the names up in the prices the app already has -> write the result to the
-right of the list. Cut gems have no market price: see gemprice.py. Nothing to install or adjust; nothing is sent to the game.
+right of the list. All prices are fetched in the background, also those of cut gems (gemprice.py). Nothing to install or adjust; nothing is sent to the game.
 """
 import difflib, re, sys, threading
 from common import log
@@ -19,7 +19,7 @@ LABEL_X = 0.512
 MAX_ASPECT = 2.4                        # on wider windows the game puts black bars at both sides
 
 GEM = re.compile(r"^(?:skill|support)(?: level (\d+))? (.+)$")
-RANDOM = re.compile(r"\bunique\b|^random ")
+RANDOM = re.compile(r"^(?:rare )?unique \w|^random ")
 QTY = re.compile(r"(?:^|\s)([\dlio]{1,3}) ?x (.+)$")
 
 
@@ -171,6 +171,7 @@ class Runeshape:
 
     def start(self):
         if IS_WIN:
+            self.gems.start(lambda: max(3600, 60 * self.app.store.config["price_interval_min"]) if self.enabled() else None)
             threading.Thread(target=self._loop, daemon=True, name="Runeshape").start()
         else:
             self.state = "unsupported"
@@ -180,7 +181,8 @@ class Runeshape:
         self.gems.stop()
 
     def status(self):
-        return {"enabled": self.enabled(), "state": self.state if self.enabled() else "off", "error": self.error,
+        return {"enabled": self.enabled(), "gems": [dict(g, label="~" + self.fmt(g["ex"]) if g["ex"] else "chưa ai rao" if g["t"] else "chưa có giá")
+                                                    for g in self.gems.rows()], "state": self.state if self.enabled() else "off", "error": self.error,
                 "rows": [{k: r.get(k) for k in ("text", "label", "ex", "url")} for r in self.rows]}
 
     def names(self):
@@ -196,7 +198,7 @@ class Runeshape:
         d = self.app.prices.data.get("divine_ex")
         if d and ex >= 0.95 * d:
             return "%.1f Div" % (ex / d)
-        return "%s Ex" % (round(ex) if ex >= 100 else round(ex, 1) if ex >= 1 else round(ex, 3))
+        return "%g Ex" % (round(ex) if ex >= 100 else round(ex, 1) if ex >= 1 else round(ex, 2 if ex >= 0.1 else 3))
 
     def priced(self, rows):
         """Adds "ex" (value of the row or None), "label" (what the player sees) and "best"."""
@@ -210,14 +212,14 @@ class Runeshape:
             elif r["kind"] == "pile" and it and it.get("ex"):
                 r["label"] = self.fmt(it["ex"]) + "/cái"
             elif r["kind"] == "gem":
-                g = self.gems.get(r["name"], r["level"]) if r["name"] else "error"
-                if isinstance(g, str):
-                    r["label"] = "đang tra…" if g == "wait" else "chưa tra được"
+                g = self.gems.get(r["name"], r["level"]) if r["name"] else None
+                if not g:
+                    r["label"] = "chưa có giá"
                 else:
                     r["url"] = g["url"]
                     if g["ex"]:
                         r["ex"], r["sure"] = g["ex"] * r["qty"], g["n"] >= 3      # one or two dreamers are not a price
-                        r["label"] = "~%s (rao)" % self.fmt(r["ex"])
+                        r["label"] = "~%s" % self.fmt(r["ex"])
                     else:
                         r["label"] = "chưa ai rao"
             else:
@@ -273,7 +275,8 @@ class Runeshape:
                     if [r["label"] for r in rows] != [r["label"] for r in self.rows]:
                         log.info("Runeshape: %s", " | ".join("%s = %s" % (r["text"], r["label"]) for r in rows))
                     self.rows, self.state = rows, "open"
-                    self.app.ui(self.labels.show, rows, (x + int(ui_left(w, h) + LABEL_X * h), y, h))
+                    self.app.ui(self.labels.show, rows, (x + int(ui_left(w, h) + LABEL_X * h), y, h),
+                                self.app.store.config["runeshape_text_pct"])
             except Exception as e:
                 if str(e) != self.error:
                     log.exception("Runeshape: %s", e)
