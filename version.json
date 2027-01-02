@@ -1,6 +1,6 @@
 {
-  "version": "1.7.0",
-  "released_at": "2026-12-29",
+  "version": "1.7.1",
+  "released_at": "2027-01-02",
   "min_python": "3.10",
-  "notes": "Giá Runeshape tải sẵn khi mở app và mỗi giờ, kể cả toàn bộ skill/support gem: mở bảng là có giá ngay, không tra lúc đó nữa. Chữ giá trong game to hơn, chỉnh được cỡ ở Cài đặt."
+  "notes": "Giá (currency, unique, gem Runeshape) tự tải lại mỗi ngày 1 lần thay vì mỗi giờ, mở lại app trong ngày cũng không tải lại. Cần giá currency/unique mới ngay: bấm Ctrl+Alt+R. Chu kỳ vẫn đổi được ở Cài đặt."
 }

@@ -19,7 +19,7 @@ Giá Runeshape Combinations ngay trong game + Currency flipping + zone guide cho
 ## Giá Runeshape
 Mở bảng **Runeshape Combinations** trong game: giá hiện bên phải từng dòng, dòng đắt nhất có dấu ★. Không cần cài thêm, bấm phím hay căn khung.
 * Cách làm: chụp vùng bảng → đọc chữ bằng OCR có sẵn của Windows → tra trong giá app đã tải → ghi giá cạnh bảng.
-* Giá được tải sẵn khi mở app và mỗi giờ một lần; mở bảng chỉ đọc giá đã có, không tra gì thêm.
+* Giá được tải sẵn mỗi ngày một lần; mở bảng chỉ đọc giá đã có, không tra gì thêm.
 * **Skill / Support** không có trên trang giá nào, nên app lấy giá người bán đang rao trên trang trade của GGG: "~50 Ex" (dấu ~ = giá rao). App có sẵn danh sách gem của Runeshape; tải hết mất khoảng 10–15 phút vì GGG giới hạn số lần tra, trong lúc đó vẫn hiện giá lần trước. Gem lạ gặp trong game tự vào danh sách. Xem cả danh sách ở Dashboard → Giá Runeshape. "chưa ai rao" = không có người bán.
 * Cỡ chữ: Dashboard → Cài đặt.
 * Verisium Pile ghi giá mỗi cái. "chưa có giá" = không tìm thấy trong dữ liệu giá.
@@ -37,8 +37,8 @@ Mở bảng **Runeshape Combinations** trong game: giá hiện bên phải từn
 
 ## Tự cập nhật dữ liệu (nền)
 * **League**: dò league mới (GGG trade2 + poe.ninja) khi mở và mỗi 6 giờ; `league = "auto"` tự theo league mới, league cố định đã kết thúc sẽ tự chuyển về auto.
-* **Giá** Currency/Unique khi mở app và mỗi 60 phút (đổi được ở Cài đặt).
-* **Mất mạng**: lỗi kết nối tạm thời được thử lại; nhóm giá nào vẫn lỗi thì giữ giá cũ tối đa 6 giờ (đánh dấu "giá cũ" ở tab Giá thị trường).
+* **Giá** Currency/Unique mỗi ngày một lần (đổi được ở Cài đặt). Mở lại app trong ngày không tải lại; cần giá mới thì bấm Ctrl+Alt+R.
+* **Mất mạng**: lỗi kết nối tạm thời được thử lại; nhóm giá nào vẫn lỗi thì giữ giá cũ tối đa 48 giờ (đánh dấu "giá cũ" ở tab Giá thị trường).
 * **Gold fee** Currency Exchange làm mới từ poe2db mỗi 24 giờ (lỗi mạng thì giữ dữ liệu cũ), lưu ở `user/cache/gold_fees.json`.
 * Dashboard → Tổng quan hiện thời điểm cập nhật cuối của giá / league / gold fee.
 
