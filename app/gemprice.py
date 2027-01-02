@@ -1,6 +1,6 @@
 """Asking prices of cut skill / support gems from GGG's trade site: no price site lists them.
 
-The gems a Runeshape list can offer are looked up when the app starts and then every hour, slowly one after the other (GGG
+The gems a Runeshape list can offer are looked up once a day (price_interval_min), slowly one after the other (GGG
 limits the number of requests, and the player wants to use the trade site too). These are prices sellers ask for, not prices
 somebody paid.
 """
@@ -10,7 +10,6 @@ from common import CACHE_DIR, log
 PATH = os.path.join(CACHE_DIR, "gem_prices.json")
 WEB = "https://www.pathofexile.com/trade2/search/poe2/"
 PACE_S = 12                 # two requests per gem: about 50 gems in 10 to 15 minutes
-FRESH_S = 600               # a restart does not repeat what is younger than this
 IDLE_S = 20
 RETRY_S, TRIES = 30, 4
 # Every gem seen in the lists so far. Skills are offered both with and without "Level 20". New ones are added when met in the game.
@@ -81,13 +80,13 @@ class GemPrices:
                for n, lv in self.known()]
         return sorted(out, key=lambda r: (-(r["ex"] or 0), r["name"]))
 
-    def due(self, every_s, start):
-        """The gem that has waited longest for a new price, or None. A restart refreshes what is older than FRESH_S."""
+    def due(self, every_s):
+        """The gem that has waited longest for a new price, or None."""
         now, best = time.time(), None
         for name, level in self.known():
             k = self._key(name, level)
             t = (self.data.get(k) or {"t": 0})["t"]
-            if t < max(now - every_s, start - FRESH_S) and now - self._tried.get(k, 0) > 600 and (not best or t < best[0]):
+            if t < now - every_s and now - self._tried.get(k, 0) > 600 and (not best or t < best[0]):
                 best = (t, k, name, level)
         return best and best[1:]
 
@@ -100,10 +99,10 @@ class GemPrices:
         self._stop.set()
 
     def _run(self, every_s):
-        start, done, fails = time.time(), 0, 0
+        done = fails = 0
         while not self._stop.is_set():
             every = every_s()
-            job = self.due(every, start) if every and self.prices.data.get("league") else None
+            job = self.due(every) if every and self.prices.data.get("league") else None
             if not job:
                 if done:
                     log.info("Giá gem Runeshape: đã cập nhật %d gem", done)

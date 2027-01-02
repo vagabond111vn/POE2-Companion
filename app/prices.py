@@ -39,7 +39,7 @@ GROUP_LABEL = {"currency": "Currency", "fragments": "Fragments/Keys", "runes": "
 
 
 RETRY_WAIT = (1.5, 4)     # seconds before the 2nd and 3rd try
-KEEP_H = 6                # a category that could not be downloaded keeps its last prices this long
+KEEP_H = 48               # a category that could not be downloaded keeps its last prices this long (prices come once a day)
 _down = {}                # host -> requests in a row that failed for good
 
 

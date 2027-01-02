@@ -12,7 +12,7 @@ for d in (USER_DIR, CACHE_DIR, LOG_DIR):
 
 CONFIG_PATH = os.path.join(USER_DIR, "config.json")
 STATE_PATH = os.path.join(USER_DIR, "state.json")
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 USER_AGENT = "PoE2Companion/%s (personal desktop tool)" % VERSION
 
 # ---------- logging (file + in-memory ring for the dashboard) ----------
@@ -55,7 +55,7 @@ DEFAULT_CONFIG = {
     "update_branch": "main",
     "github_token": "",               # optional fine-grained PAT (Contents: read) for a PRIVATE repo; stays in user/config.json only
     "client_txt": "",                 # "" = auto-detect
-    "price_interval_min": 60,
+    "price_interval_min": 1440,       # once a day
     "runeshape_overlay": True,        # prices beside the in-game "Runeshape Combinations" list
     "runeshape_text_pct": 100,        # size of those prices
     "unique_ref_league": "auto",      # previous league used as price reference while the new league has no unique data
@@ -148,8 +148,8 @@ class Store:
             with open(CONFIG_PATH, encoding="utf-8-sig") as f:
                 saved = json.load(f)
             self.config = _deep_merge(DEFAULT_CONFIG, saved)
-            if "runeshape_text_pct" not in saved and saved.get("price_interval_min") == 30:
-                self.config["price_interval_min"] = 60      # v1.7.0: the old default becomes the new one, once
+            if not saved.get("price_daily_default") and saved.get("price_interval_min") in (30, 60):
+                self.config["price_interval_min"] = 1440    # v1.7.1: the old defaults become the new one (once a day), once
             self._migrate()
             # v1.6.0: the overlay is built in; loot filter, build profiles and item scoring are gone
             if "runeshape_rpc" in self.config:
@@ -165,6 +165,7 @@ class Store:
         # a user who turns it off later keeps it off.
         if not self.config.get("auto_update_default"):
             self.config["auto_apply_update"] = self.config["auto_update_default"] = True
+        self.config["price_daily_default"] = True       # from now on 30 or 60 is the user's own choice
         try:
             with open(STATE_PATH, encoding="utf-8-sig") as f:
                 self.state.update(json.load(f))

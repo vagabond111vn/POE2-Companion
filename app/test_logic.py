@@ -186,7 +186,7 @@ class PriceData(unittest.TestCase):
         b = self.book()
         b._failed = {("poe2scout", "ritual")}
         old = {"updated": time.time() - 3600, "items": {n: {"name": n, "ex": 5, "src": "poe2scout", "cat": c, **x} for n, c, x in (
-            ("Omen", "ritual", {}), ("Ancient Omen", "ritual", {"kept": time.time() - 7 * 3600}), ("Rune", "runes", {}))}}
+            ("Omen", "ritual", {}), ("Ancient Omen", "ritual", {"kept": time.time() - (prices.KEEP_H + 1) * 3600}), ("Rune", "runes", {}))}}
         items = {}
         self.assertEqual(b._keep_failed_items(items, old), 1)
         self.assertEqual((list(items), items["Omen"]["kept"]), (["Omen"], old["updated"]))
@@ -371,8 +371,10 @@ class Gems(unittest.TestCase):
         self.assertEqual(len(self.calls), 8)                                         # nothing more within the hour
         again = gemprice.GemPrices(self.g.prices)
         self.assertEqual(again.get("Grim Pillars", 20)["ex"], 105)                   # also after a restart
-        self.assertIsNone(again.due(3600, time.time()))
-        self.assertEqual(again.due(3600, time.time() + 700)[1:], ("Grim Pillars", None))      # old prices are renewed at the next start
+        self.assertIsNone(again.due(3600))                                           # a restart does not ask again
+        for g in again.data.values():
+            g["t"] -= 3700
+        self.assertEqual(again.due(3600)[1:], ("Grim Pillars", None))                # but old prices are renewed
 
     def test_reading_never_asks_but_a_new_gem_joins_the_list(self):
         self.assertIsNone(self.g.get("Bitter Dead", 20))
@@ -398,6 +400,25 @@ class Gems(unittest.TestCase):
         self.g.start(lambda: None)
         time.sleep(0.1)
         self.assertEqual(self.calls, [])
+
+
+class Scheduler(unittest.TestCase):
+    def runs(self, age_h, **data):
+        """Number of price downloads in the first round after a start with prices of this age."""
+        calls, stop = [], types.SimpleNamespace(n=0)
+        stop.is_set = lambda: stop.n > 0
+        stop.wait = lambda s: setattr(stop, "n", 1)
+        app = types.SimpleNamespace(_stop=stop, store=common.Store(), datasync=types.SimpleNamespace(tick=lambda: None),
+                                    flipper=types.SimpleNamespace(check_watchlist=lambda: None),
+                                    prices=types.SimpleNamespace(data=dict(data, updated=time.time() - age_h * 3600), busy=False,
+                                                                 refresh=lambda: calls.append(1) or True))
+        main.App.scheduler(app)
+        os.remove(common.CONFIG_PATH)
+        return len(calls)
+
+    def test_prices_once_a_day_even_after_a_restart(self):
+        self.assertEqual([self.runs(h) for h in (1, 23, 25)], [0, 0, 1])
+        self.assertEqual(self.runs(1, warning="new league"), 1)      # no data for a new league yet: keep looking
 
 
 class Config(unittest.TestCase):
@@ -427,7 +448,8 @@ class Config(unittest.TestCase):
         self.assertEqual((c["runeshape_overlay"], "equip" in c["hotkeys"]), (False, False))
 
     def test_old_price_interval_changes_once(self):
-        for saved, now in (({"price_interval_min": 30}, 60), ({"price_interval_min": 20}, 20), ({"price_interval_min": 30, "runeshape_text_pct": 100}, 30)):
+        for saved, now in (({"price_interval_min": 30}, 1440), ({"price_interval_min": 60, "runeshape_text_pct": 100}, 1440),
+                           ({"price_interval_min": 20}, 20), ({"price_interval_min": 60, "price_daily_default": True}, 60)):
             with open(common.CONFIG_PATH, "w", encoding="utf-8") as f:
                 json.dump(saved, f)
             self.assertEqual(common.Store().config["price_interval_min"], now)
@@ -490,7 +512,7 @@ class Settings(unittest.TestCase):
             code, r = self.post("/api/config", body)
             self.assertEqual((code, r["ok"]), (400, False))
         self.assertEqual(self.app.store.config["hotkeys"]["guide"], "Ctrl+Alt+Z")
-        self.assertEqual(self.app.store.config["price_interval_min"], 60)
+        self.assertEqual(self.app.store.config["price_interval_min"], 1440)
 
     def test_hotkeys_apply_at_once(self):
         self.assertEqual(self.post("/api/config", {"hotkeys": {"refresh": "F6"}})[0], 200)
